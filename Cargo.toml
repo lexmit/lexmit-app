@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/lexmit-protocol", "crates/lexmit-session", "crates/desktop"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+version = "0.1.0"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.test]
+debug = 0
+incremental = false
+
+# GPUI's Windows backend, patched so a build on Linux runs on Windows. See the
+# "Lexmit app patch" comments in vendor/gpui-pre-windows.
+[patch.crates-io]
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }

@@ -1,0 +1,5 @@
+/target/
+/sidecar/bin/
+/sidecar/package/
+/sidecar/*.tgz
+/node_modules/

@@ -1,0 +1,60 @@
+version: 2
+
+# Lexmit and Bun are updated by hand. A new Lexmit release must be bundled in
+# sidecar/engines.json with its integrity, and its reviewed release commit added to
+# scripts/consistency.mts. The app's npm pin and the translation bot's workflow pin then move
+# with it. Bun is built into the sidecar, and @types/bun follows it.
+# See CONTRIBUTING.md#pinned-versions.
+#
+# Dependabot commits on GitHub, where the commit-msg hook doesn't run, so every entry sets the
+# chore(deps) prefix: its messages read "chore(deps): bump x from 1.0.0 to 1.1.0", following
+# Conventional Commits like everyone else's. Keep the prefix on any entry you add.
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    # Matches the seven-day minimum publish age in .cargo/config.toml.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies
+    groups:
+      cargo-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies
+    # The translation bot's Lexmit workflow moves with the bundled Lexmit, by hand.
+    ignore:
+      - dependency-name: 'lexmit/lexmit*'
+    groups:
+      actions-all:
+        patterns:
+          - '*'
+
+  # scripts/package-windows.sh names the same Rust version, and scripts/consistency.mts fails
+  # until it is updated too.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies

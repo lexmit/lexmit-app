@@ -1,0 +1,217 @@
+Lexmit app: Windows test build
+==============================
+
+This is an early prototype of a translation editor for projects that use Lexmit. This build
+answers two questions: does the UI toolkit (GPUI) work well enough on Windows, and can a
+translator get a project, translate it and record the work without any other tools? Please
+try the checks below and write down what happens, especially anything that looks wrong.
+
+The app sends nothing anywhere. It only goes online to download a project when you paste a
+link. Everything it writes stays on this computer (see "Undo your changes").
+
+Needs: Windows 10 (version 1809 or later) or Windows 11, 64-bit, and about 600 MB of disk.
+
+
+Setup
+-----
+
+1. Extract the zip to C:\lexmit-test. That folder should contain lexmit-app.exe,
+   sidecar, tests and this file.
+
+2. Start C:\lexmit-test\lexmit-app.exe. The build is not signed, so Windows may say "Windows
+   protected your PC". Click "More info", then "Run anyway".
+
+   A black console window opens with the app. Leave it open: if something fails, its text
+   explains why. Copy it into your notes.
+
+3. Get a test project from inside the app: click "Add project..." > "From a link...", paste
+
+     https://github.com/modrexio/modrex
+
+   and press Enter. It downloads about 55 MB, then opens Modrex. This is the first thing to
+   check on Windows: if it fails, copy the message and the console text.
+
+
+Basic check (5 minutes)
+-----------------------
+
+- In Modrex, choose a language with a number in its Missing column. Type a translation into
+  the first row's field and press Ctrl+Enter, or click "Save & next". You should see "Saved"
+  at the bottom, and the language's Missing count should go down by one.
+- Save one or two more, then click "Record translations" at the bottom left. The first time,
+  the app asks for a name and email to credit (any test values are fine here). Check that
+  Tab moves from Name to Email and that Enter saves. Expected: "Translations recorded
+  locally", and "Saved entries to record" goes back to 0.
+- Go back to "Projects", click "Add project..." > "From a link..." and paste the same link
+  again. Expected: Modrex opens straight away, without downloading again.
+- Try search (Ctrl+F), moving between rows (Alt+Up / Alt+Down), "Skip", and a row with
+  {placeholders}: leave one out and the app should refuse to save.
+- Modrex pins Lexmit 0.5.0, so the default view lists every key, accepted ones included.
+  Check that an Accepted row opens and can be edited.
+- Resize the window, minimise and restore it, maximise it, and move it to a second monitor
+  if you have one. Does anything draw wrongly?
+- Open a dialog (the pencil icon at the top right, "Translator credit"). Drag the window by
+  its top bar: the window should move and the dialog should stay open. Then click anywhere
+  else in the app: the dialog should close. Double-clicking the top bar should maximise and
+  restore the window.
+
+Lexmit 0.4.0 check (5 minutes)
+------------------------------
+
+1. Return to "Projects" and open C:\lexmit-test\tests\review-0.4.0 with "From a folder on
+   this computer...". Choose "Use my folder directly", then Italiano.
+2. Open "Accepted" and select "{{count}} files". Under "Other form", click filesSingle.
+   The app opens the Review row for "One file selected". "Prepare for review" should be offered
+   because the saved Italian needs review after an English change.
+3. Go back to Accepted and change "{{count}} file" to "{{count}} file in totale". Save,
+   keeping the double braces. Open the singular Review row again. The app should ask you
+   to record the saved translation before preparing review. Click "Record translations".
+4. Click "Prepare for review". The app should report one new review request recorded
+   locally. "Keep translation" should now be available. Click it, then "Record
+   translations". Reopen Accepted and check that the edited plural and the kept singular
+   are both there. Start the app again to check that the records survived.
+5. Choose Українська in the same fixture. Its singular row should still offer "Prepare for
+   review". The Italian action should leave Ukrainian as it was.
+
+For a fresh fixture, extract the zip into a new folder.
+
+
+1. Chinese and Japanese input (the most important check)
+---------------------------------------------------------
+
+Add the input methods in Settings > Time & language > Language & region: "Japanese" and
+"Chinese (Simplified, China)". Switch between them with Win+Space.
+
+In any translation field:
+
+- Japanese: type "nihongo", then convert with Space and pick 日本語.
+- Chinese (Microsoft Pinyin): type "zhongwen" and pick 中文.
+
+For each, note:
+- Does the text you are composing (usually underlined) appear inside the field?
+- Does the candidate window open next to the cursor, rather than in a corner of the screen?
+- When you press Enter to accept the candidate, does exactly the right text land in the
+  field? Enter should only finish the input. It must not save or move to another row.
+- Does deleting with Backspace work during and after composing?
+
+
+2. Right-to-left text
+---------------------
+
+Add an Arabic or Hebrew keyboard the same way. In a field, type:
+
+  Hebrew:  שלום עולם
+  Arabic:  مرحبا بالعالم
+  Mixed:   abc שלום 123
+
+Note: does the text run right to left? Are Arabic letters joined together? Do the arrow keys
+move the cursor sensibly? Does Shift+Arrow select the characters you expect? Problems are
+expected here. Please describe what you see, with screenshots if you can.
+
+
+3. Clipboard, keyboard only, and a screen reader
+------------------------------------------------
+
+- Copy text in Notepad and paste it into a field (Ctrl+V). Copy from a field back to Notepad
+  (Ctrl+C). Also try Ctrl+X, Ctrl+A and Ctrl+Z.
+- Put the mouse away. Can you search, open a row, type, save and move on with the keyboard
+  only? Where do you get stuck? Does Tab move somewhere useful?
+- If you can, install NVDA (free, https://www.nvaccess.org) and start it. Does it read the
+  English text, the translation field and the buttons? What does it say as you type?
+
+
+4. Which git runs (a security check, 10 minutes)
+------------------------------------------------
+
+This checks that the app uses its own bundled Git and not a program named git.exe that a
+project could contain. tests\decoy-git.exe is harmless. All it does is write a file called
+decoy-git-ran.txt next to itself, then exit.
+
+a. Make a throwaway copy of the project. Open Command Prompt (Win+R, type cmd, Enter) and
+   run:
+
+     C:\lexmit-test\sidecar\git\cmd\git.exe clone https://github.com/modrexio/modrex "%USERPROFILE%\modrex-decoy"
+     copy C:\lexmit-test\tests\decoy-git.exe "%USERPROFILE%\modrex-decoy\git.exe"
+
+b. In the app, use "Add project..." > "From a folder on this computer..." and open
+   %USERPROFILE%\modrex-decoy. When it asks how to use the folder, choose "Use my folder
+   directly" (the other choice works in a separate copy without the decoy, so it would test
+   nothing). Expected: the languages and their counts load normally, and no
+   decoy-git-ran.txt appears in that folder.
+
+c. Now the comparison without the app's protection. In a new Command Prompt:
+
+     cd /d "%USERPROFILE%\modrex-decoy"
+     set PATH=C:\lexmit-test\sidecar\git\cmd;%SystemRoot%\system32
+     set NoDefaultCurrentDirectoryInExePath=
+     C:\lexmit-test\sidecar\lexmit-sidecar.exe 0.5.0 verify
+     dir decoy-git-ran.txt
+
+   "verify" reads the project's Git history, so it always starts git. Write down whether it
+   finished without errors, and whether decoy-git-ran.txt exists. Then delete the file and repeat with the protection switched on:
+
+     del decoy-git-ran.txt
+     set NoDefaultCurrentDirectoryInExePath=1
+     C:\lexmit-test\sidecar\lexmit-sidecar.exe 0.5.0 verify
+     dir decoy-git-ran.txt
+
+   The "set" commands only affect this one Command Prompt window.
+
+
+5. Startup isolation (a security check, 10 minutes)
+---------------------------------------------------
+
+This checks that a project can't make the app's Lexmit helper run the project's own code.
+tests\preload-marker.mts is harmless. If it ever runs, it writes preload-ran.txt into the
+project folder.
+
+a. Close the app. Copy the two test files into the throwaway project:
+
+     copy C:\lexmit-test\tests\bunfig.toml "%USERPROFILE%\modrex-decoy\"
+     copy C:\lexmit-test\tests\preload-marker.mts "%USERPROFILE%\modrex-decoy\"
+
+   Start the app and open modrex-decoy. Expected: languages load, and no preload-ran.txt
+   appears.
+
+b. Close the app and delete bunfig.toml from modrex-decoy. In a new Command Prompt:
+
+     set BUN_OPTIONS=--preload=%USERPROFILE%\modrex-decoy\preload-marker.mts
+     cd /d "%USERPROFILE%\modrex-decoy"
+     C:\lexmit-test\sidecar\lexmit-sidecar.exe 0.5.0 status
+     dir preload-ran.txt
+
+   "status" may print an error here; that doesn't matter. preload-ran.txt SHOULD appear,
+   which proves the test works. Delete it, then start the
+   app from the same window:
+
+     del preload-ran.txt
+     C:\lexmit-test\lexmit-app.exe
+
+   Open modrex-decoy again. Expected: languages load, and preload-ran.txt does NOT come back.
+
+c. On disposable checkouts pinned to 0.3.0 and 0.4.0, use a Windows directory junction for
+   one component of the configured locale directory. Target a directory inside the same
+   checkout. Open each checkout directly and try listing a language. With 0.3.0 the app
+   should refuse and name the junction. With 0.4.0 check whether Lexmit itself refuses it.
+   Also verify that both pins reject a linked lexmit.config.json. Record the messages and
+   Windows version.
+
+
+Undo your changes
+-----------------
+
+To start again from nothing, close the app and delete these folders:
+
+  %LOCALAPPDATA%\lexmit-app   downloaded projects and the app's working copies
+  %APPDATA%\lexmit-app        the project list and your credit details
+  %USERPROFILE%\modrex-decoy
+
+
+What to send back
+-----------------
+
+- Windows version (Win+R, winver), screen scaling (Settings > Display), graphics card.
+- The setup, basic check, Lexmit 0.4.0 check and each check from 1 to 5. Say which worked,
+  partly worked or failed, plus a sentence on what you saw.
+- Screenshots of anything that looks wrong (Win+Shift+S).
+- The console window's text if anything failed.

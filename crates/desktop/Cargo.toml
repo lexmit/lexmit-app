@@ -1,0 +1,14 @@
+[package]
+name = "lexmit-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+gpui-kit = { version = "=0.12.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+lexmit-protocol = { path = "../lexmit-protocol" }
+lexmit-session = { path = "../lexmit-session" }
+tempfile = "3"

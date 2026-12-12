@@ -1,0 +1,13 @@
+[package]
+name = "lexmit-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+lexmit-protocol = { path = "../lexmit-protocol" }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

@@ -1,0 +1,35 @@
+{
+    "catalogVersion": "0.5.0",
+    "engines": [
+        {
+            "version": "0.3.0",
+            "package": "@shulha/lexmit",
+            "integrity": "sha512-GHHKLM5rbvRjDscXppa+r5X1rih9lh92ke7IZuzT3cbSF1JPvkcgapTpiX2VQMJfzgvdEGuNOfv4aB1/eeuBCA==",
+            "protocolAdapter": "v1",
+            "legacyPathCheck": true,
+            "info": false,
+            "scopedSync": false,
+            "status": "supported"
+        },
+        {
+            "version": "0.4.0",
+            "package": "@shulha/lexmit",
+            "integrity": "sha512-4PefbAo5t4gCVLzy3/zMNRkVb+wva5wwWxE5ssZ9aVygDB8JPJ3KGBgZhIUrooPNcf57hGSLhfZHYBgEZRAHfw==",
+            "protocolAdapter": "v1",
+            "legacyPathCheck": false,
+            "info": true,
+            "scopedSync": true,
+            "status": "supported"
+        },
+        {
+            "version": "0.5.0",
+            "package": "@lexmit/lexmit",
+            "integrity": "sha512-D2Mjo6zbTKbSIx7uK2JMd7KCXQLZnG5+PLj/I5Ms/mGG5DGEoY+vwXHUWJhKKsaAu+TeGAeoagsFO7bMNopADw==",
+            "protocolAdapter": "v1",
+            "legacyPathCheck": false,
+            "info": true,
+            "scopedSync": true,
+            "status": "supported"
+        }
+    ]
+}

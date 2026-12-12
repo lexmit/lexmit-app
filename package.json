@@ -1,0 +1,18 @@
+{
+    "name": "lexmit-app",
+    "private": true,
+    "packageManager": "bun@1.4.5",
+    "scripts": {
+        "postinstall": "bun scripts/install-hooks.mts",
+        "checks": "sh scripts/checks.sh",
+        "i18n:status": "lexmit status",
+        "i18n:check": "lexmit check",
+        "i18n:verify": "lexmit verify",
+        "i18n:verify-staged": "lexmit verify --staged",
+        "i18n:presentation-check": "lexmit presentation --check"
+    },
+    "devDependencies": {
+        "@lexmit/lexmit": "0.5.0",
+        "@types/bun": "1.4.5"
+    }
+}

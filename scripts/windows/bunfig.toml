@@ -1,0 +1,2 @@
+# Part of the Windows test: a packaged Lexmit helper must ignore this file.
+preload = ["./preload-marker.mts"]

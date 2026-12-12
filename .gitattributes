@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ttf binary
+# Lexmit compares these byte for byte with Git history and with its own LF output, so a CRLF
+# checkout would report them as changed or stale.
+locales/*.json text eol=lf
+/README.md text eol=lf
+translation-contributors.generated.json text eol=lf linguist-generated=true
+assets/i18n/status/**/*.svg text eol=lf linguist-generated=true
+# Git runs hooks with sh, which fails on CRLF line endings.
+.githooks/* text eol=lf
+vendor/** linguist-vendored

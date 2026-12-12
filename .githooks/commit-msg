@@ -1,0 +1,26 @@
+#!/bin/sh
+# Checks that the commit message follows Conventional Commits, with the rules Modrex enforces
+# through commitlint. Needs Bun. See CONTRIBUTING.md#pull-request-rules.
+set -eu
+
+checker=scripts/commit-message.mts
+# The staged checker, so a commit that changes the rules is checked by the new ones. Commits
+# whose index has no checker, as in a rebase of history from before it existed, are left alone.
+listed=$(git ls-files --cached -- "$checker")
+[ -n "$listed" ] || exit 0
+if ! command -v bun >/dev/null 2>&1; then
+    printf '%s\n' 'The commit-msg hook needs Bun. See CONTRIBUTING.md#requirements.' >&2
+    exit 1
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/lexmit-app-commit-msg.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' 0
+trap 'exit 1' HUP INT TERM
+git cat-file blob ":$checker" > "$tmp/commit-message.mts"
+
+# The checker ignores lines starting with Git's comment prefix, as commitlint ignores #. Git
+# removes those lines when it strips comments, as after the editor, and keeps them after
+# git commit -m. Git reports its prefix for an empty comment line, whichever setting chose it.
+# With core.commentChar=auto it is #, though Git may pick another one for an amended message.
+prefix=$(printf '\n' | git stripspace --comment-lines)
+bun "$tmp/commit-message.mts" "$1" "$prefix"

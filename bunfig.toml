@@ -1,0 +1,5 @@
+# New npm packages must be at least seven days old, like crates in .cargo/config.toml. Lexmit is
+# exempt: each release is reviewed and bundled by hand, see CONTRIBUTING.md#pinned-versions.
+[install]
+minimumReleaseAge = 604800
+minimumReleaseAgeExcludes = ["@lexmit/lexmit"]

@@ -1,0 +1,86 @@
+#!/bin/sh
+# Checks the staged content, not the working tree, so partially staged files are checked as
+# they will be committed. It never changes files. Needs Rust and Bun, plus Lexmit from
+# bun install when translations are staged.
+set -eu
+
+# The pathspecs below use glob magic, so ignore settings that would make Git read them literally.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+# Git's active index. git commit <paths> uses a temporary one, which is what gets committed.
+index=$(git rev-parse --path-format=absolute --git-path index)
+
+# Pathspecs instead of a parsed file list, so deletions, both sides of a rename and unusual
+# file names all count.
+# git diff --quiet exits 1 when something matches and 0 when nothing does. Anything else is an
+# error, which stops the hook rather than being taken for a change.
+staged() {
+    git diff --cached --quiet --no-renames -- "$@" && return 1
+    status=$?
+    [ "$status" = 1 ] && return 0
+    printf '%s\n' "pre-commit: git diff failed with status $status" >&2
+    exit "$status"
+}
+
+rust=0 changes=0 versions=0 translations=0
+staged ':(glob)**/*.rs' ':(glob)**/rustfmt.toml' ':(glob)**/.rustfmt.toml' && rust=1
+staged .changes CHANGELOG.md scripts/changes.mts scripts/check-support.mts && changes=1
+staged README.md lexmit.config.json locales/README.md assets/i18n/status sidecar ':(glob)**/package.json' \
+    rust-toolchain.toml scripts/package-windows.sh scripts/consistency.mts scripts/check-support.mts \
+    translation-contributors.generated.json .github/workflows/translation-status.yml && versions=1
+staged ':(glob)locales/*.json' lexmit.config.json && translations=1
+[ "$rust$changes$versions$translations" != 0000 ] || exit 0
+
+if [ "$changes$versions" != 00 ] && ! command -v bun >/dev/null 2>&1; then
+    printf '%s\n' 'The pre-commit hook needs Bun. See CONTRIBUTING.md#requirements.' >&2
+    exit 1
+fi
+
+snapshot=$(mktemp -d "${TMPDIR:-/tmp}/lexmit-app-pre-commit.XXXXXXXX")
+trap 'rm -rf -- "$snapshot" "$snapshot.index"' 0
+trap 'exit 1' HUP INT TERM
+# The whole index, so Rust modules and the files the checks compare are all present. Write
+# the committed bytes, without CRLF conversion on Windows checkouts.
+# Entries a sparse checkout leaves out are written too.
+git -c core.autocrlf=false -c core.eol=lf checkout-index --all --ignore-skip-worktree-bits --prefix="$snapshot/"
+
+failed=0
+
+if [ "$rust" = 1 ]; then
+    # The Windows test decoy is outside the workspace, so cargo fmt leaves it out.
+    if ! (cd "$snapshot" && cargo fmt --all --check &&
+        rustfmt --check --edition 2024 scripts/windows/decoy-git.rs); then
+        printf '%s\n' 'Rust formatting failed. Run cargo fmt and' \
+            'rustfmt --edition 2024 scripts/windows/decoy-git.rs, then stage the changes.' >&2
+        failed=1
+    fi
+fi
+
+if [ "$changes" = 1 ]; then
+    bun "$snapshot/scripts/changes.mts" check || failed=1
+fi
+
+if [ "$versions" = 1 ]; then
+    bun "$snapshot/scripts/consistency.mts" || failed=1
+fi
+
+if [ "$translations" = 1 ]; then
+    if [ ! -x "$root/node_modules/.bin/lexmit" ]; then
+        printf '%s\n' 'The pre-commit hook needs Lexmit to check staged translations. Run bun install.' >&2
+        failed=1
+    else
+        # Lexmit reads the staged config and locales from the snapshot, and the history and
+        # staged changes from the real repository. It gets a copy of the index, so nothing it
+        # does can change what is staged.
+        cp "$index" "$snapshot.index"
+        if ! (cd "$snapshot" && GIT_DIR="$(git -C "$root" rev-parse --absolute-git-dir)" \
+            GIT_WORK_TREE="$snapshot" GIT_INDEX_FILE="$snapshot.index" GIT_OPTIONAL_LOCKS=0 \
+            "$root/node_modules/.bin/lexmit" verify --staged); then
+            failed=1
+        fi
+    fi
+fi
+
+exit "$failed"

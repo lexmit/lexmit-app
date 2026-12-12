@@ -1,0 +1,65 @@
+name: Bug report
+description: Report something in lexmit-app that is broken or behaves incorrectly.
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched [existing issues](https://github.com/lexmit/lexmit-app/issues?q=is%3Aissue) and this hasn't been reported.
+          required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, and what you expected instead.
+      placeholder: After saving a translation, the next row opened was from another language.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project …
+        2. Choose a language …
+        3. Save a translation …
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: lexmit-app commit or version
+      description: Run `git rev-parse --short HEAD` in your checkout, or give the package's COMMIT.txt.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - Windows
+        - macOS
+    validations:
+      required: true
+
+  - type: input
+    id: project
+    attributes:
+      label: Project and Lexmit version
+      description: The project you were translating, if it is public, and the Lexmit version it pins.
+      placeholder: github.com/owner/project, Lexmit 0.5.0
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages or console output
+      description: Any error the app showed, or the text in the terminal that started it. Remove tokens and private paths.
+      render: text

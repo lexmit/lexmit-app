@@ -1,0 +1,185 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Select checks
+    runs-on: ubuntu-24.04
+    outputs:
+      plan: ${{ steps.route.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun test ./.github/scripts
+      - id: route
+        run: bun .github/scripts/ci-plan.mts
+
+  changelog:
+    name: Changelog
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.plan).jobs, 'changelog')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun scripts/changes.mts check
+
+  translations:
+    name: Translations
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.plan).jobs, 'translations')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Lexmit reads locale history back to the commit that added its config.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run i18n:check
+      - run: bun run i18n:verify
+
+  static:
+    name: Linux checks
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.plan).jobs, 'static')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Type check
+        run: bun check
+      - name: Repository script tests
+        run: bun test ./scripts ./.github/scripts
+      - name: Pinned versions agree
+        run: bun scripts/consistency.mts
+      - name: Shell syntax
+        run: for script in sidecar/build.sh scripts/*.sh scripts/windows/*.sh .githooks/pre-commit .githooks/commit-msg; do sh -n "$script"; done
+      - run: rustup install --no-self-update
+      - run: cargo fmt --all --check
+      - name: Windows test decoy
+        run: sh scripts/windows/check-decoy.sh
+
+  native:
+    name: Native tests / Linux x64
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.plan).jobs, 'native')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxcb1-dev libxcb-xkb-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev
+      - run: rustup install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-ubuntu-24.04-v1
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Build the sidecar from the verified Lexmit archives
+        run: sh sidecar/build.sh
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+
+  # Experimental: CI passed does not wait for this job. It builds and lints but runs no tests,
+  # because a development build does not yet find the sidecar and Git under their Windows names.
+  windows:
+    name: Native build / Windows x64 (experimental)
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).windows
+    runs-on: windows-2025
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-windows-2025-v1
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Build the sidecar from the verified Lexmit archives
+        run: sh sidecar/build.sh --windows sidecar/bin/lexmit-sidecar.exe
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo build --locked -p lexmit-app
+
+  dependency-review:
+    name: Dependency Review
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.plan).jobs, 'dependency-review')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+          show-openssf-scorecard: false
+
+  summary:
+    name: CI passed
+    needs: [plan, changelog, translations, static, native, dependency-review]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Check required job results
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: bun .github/scripts/ci-plan.mts summary
