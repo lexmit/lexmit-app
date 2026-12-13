@@ -1,16 +1,20 @@
 use super::*;
 use gpui_kit::component::{input::Input, scroll::ScrollableElement};
 
-const STATE: f32 = 92.;
-const ROW: f32 = 60.;
-/// The inset of rows and the open sheet from the list's edges, and of text inside them.
-const GUTTER: f32 = 12.;
+const ROW: f32 = 52.;
+/// The line a closed row's English and translation sit on, shared with the state mark.
+const READING_LINE: f32 = 22.;
+/// Align the two baselines with the medium textarea’s internal text padding.
+/// The focus rule sits below the text, outside its padding.
+const FIELD_INSET_X: f32 = 10.;
+const FIELD_INSET_Y: f32 = 8.;
 
 /// One line of text being translated, in the reading face.
 fn reading_line() -> Div {
     one_line()
         .font_family(READING)
         .text_size(px(15.))
+        .line_height(px(READING_LINE))
         .text_color(rgb(INK))
 }
 
@@ -23,11 +27,21 @@ fn reading_block() -> Div {
         .text_color(rgb(INK))
 }
 
-/// The key, and the entry's line in the English catalog, under a row's English.
-fn meta_line(key: &str, number: &str) -> Div {
-    mono()
-        .text_size(px(11.))
-        .child(format!("{key}  ·  {number}"))
+/// Identify the open entry and show keys in search results, where they can be
+/// the only match. A narrow mixed list has its state on the same line.
+fn meta_line(key: &str, number: &str, state: Option<Div>) -> Div {
+    div()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_3()
+        .children(state)
+        .child(
+            mono()
+                .flex_1()
+                .text_size(px(12.))
+                .child(format!("{key}  ·  {number}")),
+        )
 }
 
 /// The current English, with words removed since acceptance struck through and words
@@ -53,7 +67,11 @@ fn changed_english(old: &str, new: &str) -> StyledText {
             },
             Change::Added => HighlightStyle {
                 color: Some(rgb(REVIEW).into()),
-                background_color: Some(rgba((REVIEW << 8) | 0x24).into()),
+                underline: Some(UnderlineStyle {
+                    thickness: px(1.),
+                    color: Some(rgb(REVIEW).into()),
+                    wavy: false,
+                }),
                 ..Default::default()
             },
         };
@@ -66,38 +84,47 @@ fn changed_english(old: &str, new: &str) -> StyledText {
 fn shortcut_label(action: String, keys: &'static str, primary: bool) -> Div {
     div().flex().items_center().gap_2().child(action).child(
         div()
-            .text_size(px(11.))
-            // 0.75 keeps the hint at 5.6:1 on the green primary button.
-            .opacity(if primary { 0.75 } else { 0.7 })
+            .text_size(px(12.))
+            .font_weight(FontWeight::NORMAL)
+            .opacity(if primary { 0.7 } else { 0.75 })
             .child(keys),
     )
 }
 
-fn state_chip(review: bool, text: String) -> Div {
-    let color = if review { REVIEW } else { SUBTLE };
+/// In a mixed list only entries needing attention get a mark. An empty slot
+/// keeps the columns and the text labels aligned for accepted translations.
+fn state_mark(item: Item<'_>) -> Div {
     div()
-        .w(px(STATE))
+        .w(px(12.))
+        .flex_shrink_0()
+        .flex()
+        .justify_center()
+        .when(!matches!(item, Item::Accepted(_)), |slot| {
+            slot.child(status_dot(matches!(item, Item::Review(_))))
+        })
+}
+
+fn state_chip(item: Item<'_>, text: String, column: bool) -> Div {
+    let color = if matches!(item, Item::Review(_)) {
+        REVIEW
+    } else {
+        SUBTLE
+    };
+    div()
+        .when(column, |chip| chip.w(px(STATE)).h(px(READING_LINE)))
         .flex_shrink_0()
         .flex()
         .items_center()
         .gap_2()
         .text_size(px(12.))
         .text_color(rgb(color))
-        .child(
-            div()
-                .size(px(7.))
-                .flex_shrink_0()
-                .rounded_full()
-                .border_1()
-                .border_color(rgb(color))
-                .when(review, |dot| dot.bg(rgb(color))),
-        )
-        .child(text)
+        .child(state_mark(item))
+        .child(one_line().child(text))
 }
 
 impl Editor {
     /// Keep the virtual list's row layout in step with the session.
-    pub(super) fn sync_grid(&mut self) {
+    pub(super) fn sync_grid(&mut self, window: &Window) {
         let Some(session) = self.sessions.get(&self.locale) else {
             if self.grid.item_count() != 0 {
                 self.grid.reset(0);
@@ -115,9 +142,22 @@ impl Editor {
         );
         if self.grid_rows.as_ref() != Some(&rows) || self.grid.item_count() != count {
             self.grid.reset_with_uniform_height(count, px(ROW));
+            // Anchor by index before the first layout. Distant rows have only height
+            // estimates, so a pixel offset can land many screens from the selection.
+            if let Some(row) = open {
+                self.grid.scroll_to(ListOffset {
+                    item_ix: row,
+                    offset_in_item: px(0.),
+                });
+            }
             self.grid_rows = Some(rows);
-            self.grid_reveal = true;
+            self.grid_open = None;
+            self.grid_reveal = Some(REVEAL_FRAMES);
         } else {
+            // Settle against the last layout before the open row is marked for measuring.
+            if let (Some(frames), Some(row)) = (self.grid_reveal, open) {
+                self.grid_reveal = self.reveal_step(row, frames);
+            }
             // The open row changes height with its validation text, so measure it every frame.
             for row in [self.grid_open, open].into_iter().flatten() {
                 if row < count {
@@ -125,11 +165,39 @@ impl Editor {
                 }
             }
         }
+        if open.is_none() {
+            self.grid_reveal = None;
+        }
         self.grid_open = open;
-        if std::mem::take(&mut self.grid_reveal)
-            && let Some(row) = open
-        {
-            self.grid.scroll_to_reveal_item(row);
+        if self.grid_reveal.is_some() {
+            window.request_animation_frame();
+        }
+    }
+
+    /// Wait for the open row to be measured, then stop adjusting so the user can scroll.
+    fn reveal_step(&self, row: usize, frames: u8) -> Option<u8> {
+        let viewport = self.grid.viewport_bounds();
+        let laid_out_open = self.grid_open == Some(row) && viewport.size.height > px(0.);
+        match self.grid.bounds_for_item(row).filter(|_| laid_out_open) {
+            Some(item) => {
+                let above = viewport.top() - item.top();
+                let below = item.bottom() - viewport.bottom();
+                if above > px(0.) {
+                    self.grid.scroll_by(-above);
+                } else if below > px(0.) {
+                    // A row taller than the list shows its top: the key and the English.
+                    self.grid.scroll_by(below.min(item.top() - viewport.top()));
+                }
+                None
+            }
+            // Not laid out open yet, or scrolled out of the rendered range: aim by the
+            // estimate and judge again next frame.
+            None => {
+                if viewport.size.height > px(0.) {
+                    self.grid.scroll_to_reveal_item(row);
+                }
+                frames.checked_sub(1).filter(|left| *left > 0)
+            }
         }
     }
 
@@ -257,6 +325,16 @@ impl Editor {
             Filter::ToDo | Filter::Missing => false,
         };
         let current_error = list_error.filter(|_| session.is_none_or(|s| !shown_anyway(s)));
+        // Reuse the loaded counts. Counting unique keys again on each frame
+        // would rebuild a set of the full queue while the sidebar animates.
+        let up_to_date = session.is_some_and(|s| {
+            matches!(self.counts.get(&self.locale), Some(Ok(0)))
+                && s.reviews_listed()
+                && s.reviews().is_empty()
+                && s.accepted_error().is_none()
+                && !s.has_drafts()
+                && s.query().trim().is_empty()
+        });
         // All names every list Lexmit could not give, in one bounded line; the full
         // diagnostics open on request.
         let note = session.filter(|s| s.filter() == Filter::All).and_then(|s| {
@@ -272,11 +350,8 @@ impl Editor {
                 let summary = first.lines().next().unwrap_or_default().to_owned();
                 return Some((true, summary, Some(failures.join("\n\n"))));
             }
-            (s.missing_keys() == 0
-                && s.reviews().is_empty()
-                && !s.visible_indices().is_empty()
-                && s.query().trim().is_empty())
-            .then(|| (false, self.t("status.allDone"), None))
+            (up_to_date && !s.visible_indices().is_empty())
+                .then(|| (false, self.t("status.allDone"), None))
         });
         let mut body = div().flex_1().min_h_0().flex().flex_col();
 
@@ -306,29 +381,43 @@ impl Editor {
                 let selected = s.filter() == filter;
                 let name = self.t(key);
                 tabs = tabs.child(
-                    Button::new(SharedString::from(format!("filter-{key}")))
-                        .ghost()
-                        .small()
-                        .selected(selected)
-                        .when(selected, |b| b.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
-                        .usable(self.busy.is_none())
-                        .accessibility_label(format!("{name} {count}"))
+                    div()
+                        .border_b_2()
+                        .border_color(if selected { rgb(INK) } else { rgba(0x00000000) })
                         .child(
-                            div().flex().items_center().gap_2().child(name).child(
-                                mono()
-                                    .when(filter == Filter::Review && count > 0, |t| {
-                                        t.text_color(rgb(REVIEW))
-                                    })
-                                    .child(count.to_string()),
-                            ),
-                        )
-                        .on_click(cx.listener(move |view, _, window, cx| {
-                            view.set_filter(filter, window, cx)
-                        })),
+                            Button::new(SharedString::from(format!("filter-{key}")))
+                                .ghost()
+                                .small()
+                                .rounded_b(px(0.))
+                                .selected(selected)
+                                .when(selected, |b| {
+                                    b.bg(rgba(0x00000000))
+                                        .text_color(rgb(INK))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                })
+                                .when(!selected, |b| b.text_color(rgb(MUTED)))
+                                .usable(self.busy.is_none())
+                                .accessibility_label(format!("{name} {count}"))
+                                .child(
+                                    div().flex().items_center().gap_2().child(name).child(
+                                        mono()
+                                            .font_weight(FontWeight::NORMAL)
+                                            .when(filter == Filter::Review && count > 0, |t| {
+                                                t.text_color(rgb(REVIEW))
+                                            })
+                                            .child(count.to_string()),
+                                    ),
+                                )
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.set_filter(filter, window, cx)
+                                })),
+                        ),
                 );
             }
             tabs
         });
+        let short = self.layout.short();
+        let inset = self.margin() + GUTTER;
         body = body.child(
             div()
                 .flex()
@@ -337,17 +426,18 @@ impl Editor {
                 .items_center()
                 .justify_between()
                 .gap_x_4()
-                .gap_y_2()
-                .px_6()
-                .pt_3()
-                .pb_2()
+                .gap_y_1()
+                .px(px(inset))
+                .pt(px(if short { 6. } else { 12. }))
+                .pb(px(if short { 2. } else { 6. }))
                 .children(filters)
                 .when_some(self.search_field(), |bar, field| {
                     bar.child(
-                        div().w(px(300.)).max_w_full().child(
+                        // Search gives way before the filters wrap to a second line.
+                        div().flex_1().min_w(px(128.)).max_w(px(260.)).child(
                             Input::new(field)
                                 .small()
-                                .bg(rgb(PANEL))
+                                .bg(rgb(WELL))
                                 .disabled(self.busy.is_some())
                                 .prefix(Icon::new(Glyph::Search).small().text_color(rgb(SUBTLE)))
                                 .aria_label(self.t("field.search")),
@@ -357,6 +447,7 @@ impl Editor {
         );
 
         let rows = session.map_or(0, |s| s.visible_indices().len());
+        let all_failed = note.as_ref().is_some_and(|(failed, _, _)| *failed);
         let empty = if let Some(err) = current_error {
             Some(err.clone())
         } else if self.busy == Some(Busy::Loading) && rows == 0 {
@@ -364,7 +455,6 @@ impl Editor {
         } else if self.locale_ids.is_empty() && self.busy.is_none() {
             Some(self.t("status.noLocales"))
         } else {
-            let all_failed = note.as_ref().is_some_and(|(failed, _, _)| *failed);
             session.filter(|_| rows == 0).and_then(|s| {
                 Some(if !s.query().trim().is_empty() {
                     self.t("status.noMatches")
@@ -386,22 +476,17 @@ impl Editor {
             })
         };
 
-        let complete = session.is_some_and(|s| {
-            rows == 0
-                && s.query().trim().is_empty()
-                && s.filter() == Filter::ToDo
-                && s.missing_keys() == 0
-                && s.reviews().is_empty()
-                && s.review_error().is_none()
-        }) && current_error.is_none()
-            && self.busy.is_none();
+        let complete = up_to_date
+            && rows == 0
+            && self.busy.is_none()
+            && session.is_some_and(|s| s.filter() != Filter::Accepted);
 
         // The All warning shows above rows and empty states alike.
         body = body.children(note.map(|(failed, summary, detail)| {
             let open = self.diagnostic_open && detail.is_some();
             div()
                 .flex_shrink_0()
-                .px(px(GUTTER * 2.))
+                .px(px(inset))
                 .pt_2()
                 .flex()
                 .flex_col()
@@ -457,7 +542,8 @@ impl Editor {
                 body.child(
                     div()
                         .flex_1()
-                        .p_6()
+                        .px(px(inset))
+                        .py_6()
                         .flex()
                         .flex_col()
                         .items_start()
@@ -478,23 +564,34 @@ impl Editor {
                 );
         } else {
             let language = language_name(&self.locale);
-            let state = self.show_state();
+            let state = self.state_column();
+            let page_head = |text: String| {
+                div().flex_1().min_w_0().child(
+                    one_line()
+                        .font_family(DISPLAY)
+                        .text_size(px(if short { 16. } else { 18. }))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(INK))
+                        .child(text),
+                )
+            };
             body = body
                 .child(
                     div()
                         .flex()
                         .flex_shrink_0()
-                        .items_center()
-                        .gap_6()
-                        .px(px(GUTTER * 2.))
-                        .pt_2()
-                        .pb(px(10.))
+                        .items_end()
+                        .gap(px(GAP))
+                        .mx(px(self.margin()))
+                        .px(px(GUTTER))
+                        .pt(px(if short { 4. } else { 12. }))
+                        .pb(px(8.))
                         .border_b_1()
-                        .border_color(rgb(LINE))
-                        .child(label(self.t("field.source")).flex_1().min_w_0())
-                        .child(label(language).flex_1().min_w_0())
+                        .border_color(rgb(SUBTLE))
+                        .child(page_head(self.t("field.source")))
+                        .child(page_head(language))
                         .when(state, |row| {
-                            row.child(label(self.t("field.state")).w(px(STATE)))
+                            row.child(kicker(self.t("field.state")).w(px(STATE)))
                         }),
                 )
                 .child(self.grid_list(cx));
@@ -506,7 +603,7 @@ impl Editor {
                 let mut strip = div()
                     .flex_shrink_0()
                     .max_h(px(180.))
-                    .px_5()
+                    .px(px(inset))
                     .py_3()
                     .border_t_1()
                     .border_color(rgb(LINE))
@@ -547,7 +644,23 @@ impl Editor {
             .flex_col()
             .child(body)
             .children(self.review_preparation_bar())
-            .children(self.saved_bar())
+            .children(self.saved_bar(cx))
+    }
+
+    /// The inset either side of the editor's measure, for the current list.
+    fn margin(&self) -> f32 {
+        self.layout.margin(self.state_column())
+    }
+
+    /// A mixed list with room for its State column; otherwise the state leads each key line.
+    fn state_column(&self) -> bool {
+        self.show_state() && self.layout.state_column()
+    }
+
+    /// The state mark for a row's key line, when the list is mixed but has no State column.
+    fn folded_state(&self, item: Item<'_>) -> Option<Div> {
+        (self.show_state() && !self.layout.state_column())
+            .then(|| state_chip(item, self.state_text(item), false))
     }
 
     fn review_preparation_bar(&self) -> Option<Div> {
@@ -581,7 +694,7 @@ impl Editor {
         Some(
             div()
                 .flex_shrink_0()
-                .px_5()
+                .px(px(self.margin() + GUTTER))
                 .py_2()
                 .border_t_1()
                 .border_color(rgb(LINE))
@@ -593,7 +706,8 @@ impl Editor {
     }
 
     /// What the last save wrote, and everything saved here since the project opened.
-    fn saved_bar(&self) -> Option<Div> {
+    /// Without the sidebar, the bar also carries Record translations and its count.
+    fn saved_bar(&self, cx: &Context<Self>) -> Option<Div> {
         let here: Vec<&Saved> = self
             .saved
             .iter()
@@ -601,19 +715,48 @@ impl Editor {
                 Some(&saved.checkout) == self.checkout.as_ref() && saved.locale == self.locale
             })
             .collect();
+        let reveal = self.layout.record_reveal;
+        let height = if self.layout.short() { 34. } else { 38. };
+        // Keep existing save feedback stationary. When Record is the entire bar,
+        // reveal it from the bottom at the same pace as the sidebar slides away.
+        let has_status = !here.is_empty() || self.recorded || self.busy == Some(Busy::Recording);
+        let record = (reveal > 0. && !self.locale.is_empty()).then(|| {
+            div()
+                .flex_shrink_0()
+                .opacity(reveal)
+                .when(has_status && reveal < 1., |slot| {
+                    slot.overflow_hidden().max_w(px(300. * reveal))
+                })
+                .child(self.record_button(true, cx))
+        });
         let bar = div()
             .flex()
             .flex_shrink_0()
             .items_center()
             .gap_3()
-            .h(px(36.))
-            .px_5()
+            .h(px(height))
+            .px(px(self.margin() + GUTTER))
             .border_t_1()
             .border_color(rgb(LINE))
             .bg(rgb(PANEL))
             .text_size(px(13.));
+        let recordable = record.is_some();
+        let finish = |bar: Div| {
+            let bar = bar.children(record);
+            if has_status || reveal == 1. {
+                bar
+            } else {
+                div()
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .h(px(height * reveal))
+                    .child(bar)
+            }
+        };
         if self.busy == Some(Busy::Recording) {
-            return Some(bar.child(self.t("status.recording")));
+            return Some(finish(
+                bar.child(self.t("status.recording")).child(div().flex_1()),
+            ));
         }
         let status = self.t(if self.recorded {
             "status.recorded"
@@ -621,7 +764,13 @@ impl Editor {
             "status.saved"
         });
         let Some(last) = here.last() else {
-            return self.recorded.then(|| bar.child(status));
+            return match (self.recorded, recordable) {
+                (false, false) => None,
+                (recorded, _) => Some(finish(
+                    bar.when(recorded, |bar| bar.child(status))
+                        .child(div().flex_1()),
+                )),
+            };
         };
         let kept = self.t("status.kept");
         let describe = |saved: &Saved| {
@@ -640,7 +789,7 @@ impl Editor {
         let count = self
             .t("status.savedCount")
             .replace("{count}", &total.to_string());
-        Some(
+        Some(finish(
             bar.child(
                 Icon::new(Glyph::Check)
                     .size(px(14.))
@@ -649,12 +798,16 @@ impl Editor {
             )
             .child(div().flex_shrink_0().text_color(rgb(MUTED)).child(status))
             .child(one_line().text_color(rgb(INK)).child(describe(last)))
-            .child(
-                mono()
-                    .flex_shrink_0()
-                    .max_w(px(260.))
-                    .child(last.key.clone()),
-            )
+            // The key gives way to Record when the sidebar is folded; the history has it.
+            .when(reveal < 1., |bar| {
+                bar.child(
+                    mono()
+                        .flex_shrink_0()
+                        .max_w(px(260. * (1. - reveal)))
+                        .opacity(1. - reveal)
+                        .child(last.key.clone()),
+                )
+            })
             .child(div().flex_1())
             .child(
                 Button::new("saved-history")
@@ -669,7 +822,7 @@ impl Editor {
                         menu.max_h(px(320.)).scrollable(true).max_w(px(520.))
                     }),
             ),
-        )
+        ))
     }
 
     /// The State column only tells rows apart when the view mixes kinds.
@@ -690,13 +843,7 @@ impl Editor {
         let start = self.locale_ids.iter().position(|id| *id == self.locale)?;
         let count = |id: &String| {
             let missing = self.counts.get(id)?.as_ref().ok()?;
-            let review = self
-                .review_counts
-                .get(id)?
-                .as_ref()
-                .ok()
-                .copied()
-                .unwrap_or(0);
+            let review = self.review_counts.get(id)?.as_ref().ok()?;
             Some(missing + review).filter(|n| *n > 0)
         };
         self.locale_ids[start + 1..]
@@ -705,31 +852,35 @@ impl Editor {
             .find_map(|id| count(id).map(|n| (id.clone(), n)))
     }
 
-    fn complete_state(&self, cx: &Context<Self>) -> Div {
+    fn complete_state(&self, cx: &Context<Self>) -> impl IntoElement {
         let language = language_name(&self.locale);
         let next = self.next_language_with_work();
+        // Completed translations may still need recording.
         div()
             .flex_1()
-            .p_6()
+            .min_h_0()
+            .id("complete-language")
+            .overflow_y_scroll()
+            .px(px(self.margin() + GUTTER))
+            .py(px(if self.layout.short() { 16. } else { 48. }))
             .flex()
             .flex_col()
-            .items_start()
+            .items_center()
+            .text_center()
             .gap_2()
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Icon::new(Glyph::CircleCheck)
-                            .size(px(18.))
-                            .text_color(rgb(ACCENT)),
-                    )
-                    .child(
-                        heading()
-                            .text_size(px(20.))
-                            .child(self.t("status.upToDate").replace("{language}", &language)),
-                    ),
+                    .w(px(48.))
+                    .h(px(1.))
+                    .flex_shrink_0()
+                    .bg(rgb(SUBTLE))
+                    .mb_2(),
+            )
+            .child(
+                heading()
+                    .text_size(px(24.))
+                    .line_height(px(32.))
+                    .child(self.t("status.upToDate").replace("{language}", &language)),
             )
             .child(label(self.t("status.upToDateDetail")))
             .when_some(next, |col, (id, count)| {
@@ -770,7 +921,6 @@ impl Editor {
             }
         })
         .size_full();
-        // The scrollbar follows the desktop's overlay-scrollbar setting, as GNOME apps do.
         div()
             .relative()
             .flex_1()
@@ -802,12 +952,12 @@ impl Editor {
         }
     }
 
-    fn state_text(&self, item: Item<'_>) -> (bool, String) {
-        match item {
-            Item::Missing(_) => (false, self.t("filter.missing")),
-            Item::Review(_) => (true, self.t("filter.review")),
-            Item::Accepted(_) => (false, self.t("filter.accepted")),
-        }
+    fn state_text(&self, item: Item<'_>) -> String {
+        self.t(match item {
+            Item::Missing(_) => "filter.missing",
+            Item::Review(_) => "filter.review",
+            Item::Accepted(_) => "filter.accepted",
+        })
     }
 
     fn closed_row(&self, index: usize, editor: &Entity<Self>) -> impl IntoElement {
@@ -839,76 +989,98 @@ impl Editor {
                     .join(" / "),
             )
         };
-        let (review, state) = self.state_text(item);
-        let show_state = self.show_state();
+        let state = self.state_text(item);
+        let show_state = self.state_column();
+        let compact_mark = self.show_state() && !show_state;
+        let searching = !s.query().trim().is_empty();
         let number = Self::row_number(item);
         let key_text = keys.join(" / ");
         let editor = editor.clone();
-        // Rows are inset, rounded items like the language list: no rules between them,
-        // the hover fill and the open sheet carry the structure.
-        div().h(px(ROW)).w_full().px(px(GUTTER)).py(px(2.)).child(
-            Button::new(("row", index))
-                .ghost()
-                .w_full()
-                .h_full()
-                .px(px(GUTTER))
-                .rounded(px(8.))
-                .usable(self.busy.is_none())
-                .accessibility_label(format!(
-                    "{number} · {source} · {} · {state} · {key_text}",
-                    translation.clone().unwrap_or_default()
-                ))
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap_6()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(3.))
-                                .child(reading_line().child(source))
-                                .child(meta_line(&key_text, &number)),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(match translation {
-                                    Some(text) => reading_line().child(text),
-                                    None => div().text_color(rgb(FAINT)).child("—"),
-                                })
-                                .when(edited, |cell| {
-                                    cell.child(
-                                        Icon::new(Glyph::Pencil)
-                                            .size(px(13.))
-                                            .flex_shrink_0()
-                                            .text_color(rgb(ACCENT)),
-                                    )
-                                }),
-                        )
-                        .when(show_state, |row| row.child(state_chip(review, state))),
-                )
-                .on_click(move |_, window, cx| {
-                    editor.update(cx, |view, cx| {
-                        if view.busy.is_none()
-                            && let Some(s) = view.sessions.get_mut(&view.locale)
-                        {
-                            s.select(index);
-                            view.error = None;
-                            view.notice = None;
-                            view.bind_fields(window, cx, true);
-                        }
-                    })
-                }),
+        // Keep the passages together on one baseline. In a narrow mixed list the
+        // state lives in the central gutter, leaving both columns free for text.
+        let entry = div().size_full().py(px(2.));
+        div().h(px(ROW)).w_full().px(px(self.margin())).child(
+            entry.child(
+                Button::new(("row", index))
+                    .ghost()
+                    .w_full()
+                    .h_full()
+                    .px(px(GUTTER))
+                    .rounded(px(0.))
+                    .usable(self.busy.is_none())
+                    .tooltip(format!("{state} · {key_text} · {number}"))
+                    .accessibility_label(format!(
+                        "{number} · {source} · {} · {state} · {key_text}",
+                        translation.clone().unwrap_or_default()
+                    ))
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .flex()
+                            .items_start()
+                            .when(!compact_mark, |row| row.gap(px(GAP)))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(1.))
+                                    .child(reading_line().child(source))
+                                    .when(searching, |col| {
+                                        col.child(meta_line(&key_text, &number, None))
+                                    }),
+                            )
+                            .when(compact_mark, |row| {
+                                row.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .w(px(GAP))
+                                        .h(px(READING_LINE))
+                                        .flex()
+                                        .justify_center()
+                                        .items_center()
+                                        .child(state_mark(item)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .h(px(READING_LINE))
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(match translation {
+                                        Some(text) => reading_line().child(text),
+                                        None if compact_mark => reading_line(),
+                                        None => reading_line().text_color(rgb(FAINT)).child("—"),
+                                    })
+                                    .when(edited, |cell| {
+                                        cell.child(
+                                            Icon::new(Glyph::Pencil)
+                                                .size(px(13.))
+                                                .flex_shrink_0()
+                                                .text_color(rgb(ACCENT)),
+                                        )
+                                    }),
+                            )
+                            .when(show_state, |row| row.child(state_chip(item, state, true))),
+                    )
+                    .on_click(move |_, window, cx| {
+                        editor.update(cx, |view, cx| {
+                            if view.busy.is_none()
+                                && let Some(s) = view.sessions.get_mut(&view.locale)
+                            {
+                                s.select(index);
+                                view.error = None;
+                                view.notice = None;
+                                view.bind_fields(window, cx, true);
+                            }
+                        })
+                    }),
+            ),
         )
     }
 
@@ -916,19 +1088,30 @@ impl Editor {
         &self,
         index: usize,
         editor: &Entity<Self>,
-        _window: &mut Window,
-        _cx: &App,
+        window: &mut Window,
+        cx: &App,
     ) -> impl IntoElement {
         let s = self.session().expect("grid rows have a session");
         let item = s.item(index).expect("visible row");
-        let (review, state) = self.state_text(item);
+        let state = self.state_text(item);
+        let show_state = self.state_column();
         let keys = item.keys();
         let pair = keys.len() > 1;
         let language = language_name(&self.locale);
-        let mut fields = div().flex().flex_col().gap_4();
+        let layout = self.layout;
+        // Too narrow for facing columns, the English stands over its translation.
+        let stacked = layout.stacked();
+        let short = layout.short();
+        let collapse = editor.clone();
+        let close_label = self.t("action.closeEntry");
+        let mut fields = div()
+            .flex()
+            .flex_col()
+            .gap(px(if short { 12. } else { 16. }));
 
         for field in &self.fields {
             let key = field.key.as_str();
+            let focused = field.state.read(cx).focus_handle(cx).is_focused(window);
             let source = item.source(key).unwrap_or_default().to_owned();
             let names = match item {
                 Item::Missing(entry) => entry.placeholders.get(key).cloned().unwrap_or_default(),
@@ -996,12 +1179,14 @@ impl Editor {
             fields = fields.child(
                 div()
                     .flex()
+                    .when(stacked, |row| row.flex_col().gap_3())
                     .items_start()
                     // Same gutter as the rows and header, so the columns line up.
-                    .gap_6()
+                    .when(!stacked, |row| row.gap(px(GAP)))
                     .child(
                         div()
                             .flex_1()
+                            .when(stacked, |col| col.w_full())
                             .min_w_0()
                             .flex()
                             .flex_col()
@@ -1016,10 +1201,20 @@ impl Editor {
                                     "field.source"
                                 }))))
                             })
-                            .child(reading_block().map(|text| match previous {
-                                Some(old) => text.child(changed_english(old, &source)),
-                                None => text.child(marked_source(source.clone())),
-                            }))
+                            // A long passage scrolls in place, so the field and the actions
+                            // below it stay on screen.
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("passage-{key}")))
+                                    .max_h(px(layout.passage_max()))
+                                    .overflow_y_scroll()
+                                    .child(reading_block().pt(px(FIELD_INSET_Y)).map(|text| {
+                                        match previous {
+                                            Some(old) => text.child(changed_english(old, &source)),
+                                            None => text.child(marked_source(source.clone())),
+                                        }
+                                    })),
+                            )
                             .children(mismatch.into_iter().map(|(caption, names)| {
                                 div()
                                     .flex()
@@ -1083,31 +1278,46 @@ impl Editor {
                     .child(
                         div()
                             .flex_1()
+                            .when(stacked, |col| col.w_full())
                             .min_w_0()
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .when(previous.is_some() || form.is_some(), |col| {
+                            // Stacked, nothing above the field names its language.
+                            .when(stacked || previous.is_some() || form.is_some(), |col| {
                                 col.child(label(caption(language.clone())))
                             })
                             .child(
-                                // The draft is set exactly like the English beside it:
-                                // the translation is the work, not a form field.
-                                Textarea::new(&field.state)
-                                    .h(px(112.))
-                                    // A dark well set into the sheet. The theme derives
-                                    // field fills from the border, which reads as grey.
-                                    .bg(rgb(CANVAS))
-                                    .font_family(READING)
-                                    .text_size(px(18.))
-                                    .line_height(px(28.))
-                                    .disabled(self.busy.is_some())
-                                    .aria_label(format!(
-                                        "{} · {language} · {key}",
-                                        self.t("field.translation")
-                                    )),
+                                // Offset the textarea padding to align it with the closed row.
+                                div()
+                                    .when(!stacked, |hang| hang.ml(px(-FIELD_INSET_X)))
+                                    .child(
+                                        Textarea::new(&field.state)
+                                            .appearance(false)
+                                            .border_b_1()
+                                            .when(focused, |field| field.border_b_2())
+                                            .border_color(rgb(if focused {
+                                                ACCENT
+                                            } else {
+                                                SUBTLE
+                                            }))
+                                            .text_color(rgb(INK))
+                                            .font_family(READING)
+                                            .text_size(px(18.))
+                                            .line_height(px(28.))
+                                            .disabled(self.busy.is_some())
+                                            .aria_label(format!(
+                                                "{} · {language} · {key}",
+                                                self.t("field.translation")
+                                            )),
+                                    ),
                             ),
-                    ),
+                    )
+                    // The closed rows' State column, kept empty, so opening a row in a
+                    // mixed queue does not move the translation column sideways.
+                    .when(show_state && !stacked, |row| {
+                        row.child(div().w(px(STATE)).flex_shrink_0())
+                    }),
             );
         }
 
@@ -1210,10 +1420,22 @@ impl Editor {
             None if self.error.is_none() => self.validation_text(),
             None => None,
         };
-        let invalid = matches!(
-            s.validation(),
-            Some(PlanResult::Invalid { .. } | PlanResult::Rejected { .. })
-        ) || (s.validation().is_none() && self.current_keep_blocker().is_some());
+        // Preparing the language is an ordinary Review step. Reserve red for
+        // actual failures, including any additional validation problems.
+        let prepare = self.needs_review_preparation() && !self.review_record_pending();
+        let invalid = match s.validation() {
+            Some(PlanResult::Invalid { problems }) if prepare => problems.iter().any(|p| {
+                !matches!(
+                    p.problem,
+                    DraftProblem::NoAcceptanceDiff {
+                        remediation: Remediation::SyncAndCommit
+                    }
+                )
+            }),
+            Some(PlanResult::Invalid { .. } | PlanResult::Rejected { .. }) => true,
+            None => !prepare && self.current_keep_blocker().is_some(),
+            _ => false,
+        };
         // Revert restores the stored text of a Review or Accepted row.
         let edited_review =
             item.target().is_some() && item.keys().iter().any(|key| s.is_edited(key));
@@ -1221,7 +1443,7 @@ impl Editor {
         let skip = editor.clone();
         let save = editor.clone();
         let revert = editor.clone();
-        let primary = if self.needs_review_preparation() && !self.review_record_pending() {
+        let primary = if prepare {
             Button::new("prepare-review")
                 .primary()
                 .label(self.t("action.prepareReview"))
@@ -1303,47 +1525,47 @@ impl Editor {
                     .flex_1()
                     .min_w(px(200.))
                     .text_size(px(13.))
-                    .text_color(rgb(if invalid { REVIEW } else { MUTED }))
+                    .text_color(rgb(if invalid { DANGER } else { MUTED }))
                     .children(description),
             )
             .child(actions);
 
-        // The open entry is a sheet lifted off the list. A full hairline in the state's
-        // colour marks it; Review keeps its amber, everything else the green selection.
-        let tint = if review { REVIEW } else { ACCENT };
-        // Horizontal padding matches the rows', so the English and the translation
-        // keep the same left edges as the column header and the closed rows.
-        let open = div()
+        div()
             .w_full()
-            .px(px(GUTTER - 1.))
-            .pt(px(14.))
-            .pb(px(16.))
+            .px(px(self.margin() + GUTTER))
+            .pt(px(if short { 12. } else { 16. }))
+            .pb(px(if short { 12. } else { 20. }))
             .flex()
             .flex_col()
-            .gap_4()
-            .bg(rgb(RAISED))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(rgba((tint << 8) | 0x55))
-            .shadow(vec![BoxShadow {
-                color: hsla(0., 0., 0., 0.28),
-                offset: point(px(0.), px(6.)),
-                blur_radius: px(18.),
-                spread_radius: px(-6.),
-                inset: false,
-            }])
+            .gap(px(if short { 8. } else { 12. }))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_4()
-                    .child(meta_line(&keys.join(" / "), &Self::row_number(item)).flex_1())
-                    .when(self.show_state(), |row| {
-                        row.child(state_chip(review, state))
-                    }),
+                    .child(
+                        meta_line(
+                            &keys.join(" / "),
+                            &Self::row_number(item),
+                            self.folded_state(item),
+                        )
+                        .flex_1(),
+                    )
+                    .when(show_state, |row| row.child(state_chip(item, state, true)))
+                    .child(
+                        Button::new("close-entry")
+                            .ghost()
+                            .small()
+                            .icon(Glyph::X)
+                            .accessibility_label(close_label.clone())
+                            .tooltip(format!("{close_label} · Esc"))
+                            .usable(self.busy.is_none())
+                            .on_click(move |_, window, cx| {
+                                collapse.update(cx, |view, cx| view.deselect_row(window, cx))
+                            }),
+                    ),
             )
             .child(fields)
-            .child(footer);
-        div().w_full().px(px(GUTTER)).py(px(6.)).child(open)
+            .child(footer)
     }
 }

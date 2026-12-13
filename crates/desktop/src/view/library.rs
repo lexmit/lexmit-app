@@ -4,11 +4,109 @@ use std::{cell::Cell, rc::Rc};
 
 type Counts = BTreeMap<String, Result<usize, String>>;
 
+type Count<'a> = Option<&'a Result<usize, String>>;
+
 /// One language's line in a library row.
-struct LanguageStatus {
+struct LanguageStatus<'a> {
     name: String,
-    missing: usize,
-    review: usize,
+    missing: Count<'a>,
+    review: Count<'a>,
+}
+
+impl LanguageStatus<'_> {
+    fn complete(&self) -> bool {
+        matches!((self.missing, self.review), (Some(Ok(0)), Some(Ok(0))))
+    }
+
+    fn known_work(&self) -> usize {
+        [self.missing, self.review]
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n.as_ref().ok())
+            .sum()
+    }
+}
+
+impl Layout {
+    /// The library's project column: a third of the window, within reason.
+    fn library_column(&self) -> f32 {
+        (self.width * 0.3).clamp(220., 340.)
+    }
+
+    /// The library's side margin; the index itself is centred at 1100px.
+    fn library_margin(&self) -> f32 {
+        if self.width < 900. { 24. } else { 40. }
+    }
+}
+
+/// Allow translated column labels to wrap between words.
+const FIGURE: f32 = 64.;
+/// A language table this long splits into two columns where the row has room.
+const SPLIT_AT: usize = 4;
+/// One table column: a name and both figures need about this much.
+const LEDGER_MIN: f32 = 260.;
+/// A table column grows to this and no wider, so a figure stays near its name.
+const LEDGER_MAX: f32 = 360.;
+
+fn ledger_column(heads: &[String; 2], languages: &[LanguageStatus<'_>]) -> Div {
+    let head = |text: &String| {
+        kicker(text.clone())
+            .w(px(FIGURE))
+            .flex_shrink_0()
+            .text_right()
+            .whitespace_normal()
+            .line_height(px(15.))
+    };
+    let figure = |count: Count<'_>| {
+        mono()
+            .w(px(FIGURE))
+            .flex_shrink_0()
+            .text_right()
+            .text_size(px(13.))
+            .child(Editor::count_text(count).0)
+    };
+    let mut column = div()
+        .flex_1()
+        .min_w_0()
+        .max_w(px(LEDGER_MAX))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .gap_2()
+                .pb_1()
+                .mb_1()
+                .border_b_1()
+                .border_color(rgb(LINE))
+                .child(div().flex_1())
+                .child(head(&heads[0]))
+                .child(head(&heads[1])),
+        );
+    for language in languages {
+        column = column.child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap_2()
+                .py(px(2.))
+                .child(
+                    one_line()
+                        .flex_1()
+                        .text_size(px(14.))
+                        .text_color(rgb(MUTED))
+                        .child(language.name.clone()),
+                )
+                .child(
+                    figure(language.missing)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(INK)),
+                )
+                .child(figure(language.review).text_color(rgb(REVIEW))),
+        );
+    }
+    column
 }
 
 impl Editor {
@@ -114,15 +212,9 @@ impl Editor {
     }
 
     /// The status cell: languages with work first, by how much, then a count of the rest.
-    fn status_cell(&self, index: usize) -> Div {
-        let cell = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_x_4()
-            .gap_y_1();
+    /// `two_columns` says the cell is wide enough to set a long table side by side.
+    fn status_cell(&self, index: usize, two_columns: bool) -> Div {
+        let mut cell = div().flex_1().min_w_0().flex().flex_col().gap_1();
         let card = self.projects.cards.get(index);
         let Some((ids, counts, reviews)) = self.project_status(index) else {
             let text = match card {
@@ -137,51 +229,43 @@ impl Editor {
         let mut working = Vec::new();
         let mut complete = 0;
         for id in ids {
-            let (Some(Ok(missing)), review) = (counts.get(id), reviews.get(id)) else {
-                continue;
+            let language = LanguageStatus {
+                name: language_name(id),
+                missing: counts.get(id),
+                review: reviews.get(id),
             };
-            let review = review.and_then(|r| r.as_ref().ok()).copied().unwrap_or(0);
-            if *missing == 0 && review == 0 {
+            if language.complete() {
                 complete += 1;
             } else {
-                working.push(LanguageStatus {
-                    name: language_name(id),
-                    missing: *missing,
-                    review,
-                });
+                working.push(language);
             }
         }
-        working.sort_by_key(|language| std::cmp::Reverse(language.missing + language.review));
-        let mut cell = cell;
-        for language in working {
+        working.sort_by_key(|language| std::cmp::Reverse(language.known_work()));
+        // Read down each column, then across.
+        if !working.is_empty() {
+            let heads = [self.t("filter.missing"), self.t("filter.review")];
+            let split = two_columns && working.len() >= SPLIT_AT;
+            let (left, right) = working.split_at(if split {
+                working.len().div_ceil(2)
+            } else {
+                working.len()
+            });
             cell = cell.child(
                 div()
+                    .w_full()
                     .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(px(13.))
-                    .child(div().text_color(rgb(MUTED)).child(language.name))
-                    .when(language.missing > 0, |row| {
-                        row.child(
-                            mono()
-                                .text_size(px(13.))
-                                .text_color(rgb(INK))
-                                .child(language.missing.to_string()),
-                        )
-                    })
-                    .when(language.review > 0, |row| {
-                        row.child(
-                            mono().text_size(px(13.)).text_color(rgb(REVIEW)).child(
-                                self.t("workspace.review")
-                                    .replace("{count}", &language.review.to_string()),
-                            ),
-                        )
+                    .items_start()
+                    .gap_8()
+                    .child(ledger_column(&heads, left))
+                    .when(!right.is_empty(), |table| {
+                        table.child(ledger_column(&heads, right))
                     }),
             );
         }
         if complete > 0 {
             cell = cell.child(
                 div()
+                    .pt_1()
                     .flex()
                     .items_center()
                     .gap_1()
@@ -190,7 +274,7 @@ impl Editor {
                     .child(
                         Icon::new(Glyph::Check)
                             .size(px(13.))
-                            .text_color(rgb(ACCENT)),
+                            .text_color(rgb(SUBTLE)),
                     )
                     .child(
                         self.t("workspace.complete")
@@ -287,7 +371,14 @@ impl Editor {
     }
 
     pub(super) fn library(&self, cx: &Context<Self>) -> impl IntoElement {
-        let mut rows = div().flex().flex_col().gap_1().pt_2();
+        let layout = self.layout;
+        let column = layout.library_column();
+        let short = layout.short();
+        // The status cell's width: the centred measure, less the margins, the row's inset
+        // and gaps, the menu button and the project column.
+        let status_width = layout.width.min(1100.) - 2. * layout.library_margin() - 80. - column;
+        let two_columns = status_width >= 2. * LEDGER_MIN + 32.;
+        let mut rows = div().flex().flex_col();
         for (index, card) in self.projects.cards.iter().enumerate() {
             let found = card.found;
             // The user's folder names the project. Say so when the app works elsewhere.
@@ -305,7 +396,7 @@ impl Editor {
                 "workspace.locate"
             });
             let project = div()
-                .w(px(330.))
+                .w(px(column))
                 .flex_shrink_0()
                 .min_w_0()
                 .flex()
@@ -319,8 +410,10 @@ impl Editor {
                         .gap_1()
                         .child(
                             one_line()
-                                .text_size(px(17.))
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_family(DISPLAY)
+                                .text_size(px(if short { 19. } else { 22. }))
+                                .line_height(px(if short { 25. } else { 28. }))
+                                .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(INK))
                                 .child(card.name.clone()),
                         )
@@ -333,29 +426,29 @@ impl Editor {
                         )
                         .child(mono().text_size(px(11.)).child(path)),
                 );
-            let status = self
-                .status_cell(index)
-                .when(self.project_has_drafts(index), |cell| {
-                    cell.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .text_size(px(13.))
-                            .text_color(rgb(ACCENT))
-                            .child(Icon::new(Glyph::Pencil).size(px(13.)))
-                            .child(self.t("workspace.drafts")),
-                    )
-                });
+            let status =
+                self.status_cell(index, two_columns)
+                    .when(self.project_has_drafts(index), |cell| {
+                        cell.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .text_size(px(13.))
+                                .text_color(rgb(ACCENT))
+                                .child(Icon::new(Glyph::Pencil).size(px(13.)))
+                                .child(self.t("workspace.drafts")),
+                        )
+                    });
             // The whole row opens the project; Enter does the same from the keyboard.
             let open = Button::new(("open-project", index))
                 .ghost()
                 .flex_1()
                 .min_w_0()
                 .h_auto()
-                .py_4()
+                .py(px(if short { 10. } else { 16. }))
                 .px_3()
-                .rounded(px(10.))
+                .rounded(px(4.))
                 .usable(self.busy.is_none())
                 .accessibility_label(format!("{action} · {}", card.name))
                 .child(
@@ -363,10 +456,10 @@ impl Editor {
                         .w_full()
                         .min_w_0()
                         .flex()
-                        .items_center()
+                        .items_start()
                         .gap_6()
                         .child(project)
-                        .child(status),
+                        .child(status.pt(px(3.))),
                 )
                 .on_click(
                     cx.listener(move |view, _, window, cx| view.open_card(index, window, cx)),
@@ -423,7 +516,17 @@ impl Editor {
                         )
                     }
                 });
-            rows = rows.child(div().flex().items_center().gap_2().child(open).child(more));
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(open)
+                    .child(more),
+            );
         }
 
         div()
@@ -435,20 +538,24 @@ impl Editor {
                 div()
                     .max_w(px(1100.))
                     .mx_auto()
-                    .px_10()
-                    .pt_10()
+                    .px(px(layout.library_margin()))
+                    .pt(px(if short { 20. } else { 40. }))
                     .pb_8()
                     .child(
                         div()
                             .flex()
-                            .items_center()
+                            .items_end()
                             .justify_between()
                             .gap_4()
-                            .mb_6()
+                            .pb_3()
+                            .border_b_2()
+                            .border_color(rgb(INK))
                             .child(
                                 heading()
-                                    .text_size(px(30.))
-                                    .line_height(px(38.))
+                                    .min_w_0()
+                                    .text_size(px(if short { 28. } else { 36. }))
+                                    .line_height(px(if short { 34. } else { 44. }))
+                                    .font_weight(FontWeight::BOLD)
                                     .child(self.t("workspace.library")),
                             )
                             .child(
@@ -494,21 +601,48 @@ impl Editor {
                             .gap_6()
                             .items_center()
                             .px_3()
-                            .pb_3()
-                            .mr(px(36.))
+                            .pt_3()
+                            .pb_2()
                             .border_b_1()
                             .border_color(rgb(LINE))
                             .child(
-                                label(self.t("workspace.projects"))
-                                    .w(px(330.))
-                                    .flex_shrink_0(),
-                            )
-                            .child(label(self.t("field.languages")).flex_1()),
+                                div().pr(px(36.)).flex().gap_6().flex_1().children([
+                                    kicker(self.t("workspace.projects"))
+                                        .w(px(column))
+                                        .flex_shrink_0(),
+                                    kicker(self.t("field.languages")).flex_1(),
+                                ]),
+                            ),
                     )
                     .child(rows)
                     .when_some(self.busy.and_then(Busy::editor_label), |body, key| {
                         body.child(label(self.t(key)).py_4())
                     }),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LanguageStatus;
+
+    #[test]
+    fn library_needs_two_confirmed_zero_counts_to_report_completion() {
+        let zero = Ok(0);
+        let failed = Err("no history".to_string());
+        let mut language = LanguageStatus {
+            name: "Italiano".into(),
+            missing: Some(&zero),
+            review: None,
+        };
+        assert!(!language.complete());
+        language.review = Some(&failed);
+        assert!(!language.complete());
+        language.review = Some(&zero);
+        assert!(language.complete());
+        language.missing = Some(&failed);
+        assert!(!language.complete());
+        language.review = Some(&Ok(3));
+        assert_eq!(language.known_work(), 3);
     }
 }

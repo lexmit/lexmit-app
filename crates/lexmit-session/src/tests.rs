@@ -37,6 +37,7 @@ fn validated(session: &mut Session) -> SaveRequest {
 fn navigation_keeps_drafts_and_invalidates_validation() {
     let mut session = Session::new("de");
     session.replace_list(list("one", &[&["one", "many"], &["name"]]));
+    assert!(session.select(0));
     session.set_text("one", "ein".into());
     let old = session.validation_request().unwrap();
     assert_eq!(old.drafts()[1].text, "");
@@ -56,6 +57,7 @@ fn navigation_keeps_drafts_and_invalidates_validation() {
 fn every_edit_and_refresh_invalidates_pending_validation() {
     let mut session = Session::new("de");
     session.replace_list(list("old", &[&["a"]]));
+    assert!(session.select(0));
     let blank = session.validation_request().unwrap();
     session.set_text("a", "grün".into());
     let before_refresh = session.validation_request().unwrap();
@@ -71,6 +73,7 @@ fn same_locale_in_another_checkout_cannot_consume_reply() {
     let mut other = Session::new("de");
     for session in [&mut first, &mut other] {
         session.replace_list(list("one", &[&["a"]]));
+        assert!(session.select(0));
     }
     let old = first.validation_request().unwrap();
     assert!(!other.apply_validation(&old, PlanResult::Write));
@@ -82,6 +85,7 @@ fn saved_keys_advance_and_newer_drafts_survive() {
     // The work queue: Review first, then Missing in Lexmit's order.
     session.set_filter(Filter::ToDo);
     session.replace_list(list("one", &[&["skipped"], &["a", "b"], &["next"]]));
+    assert!(session.select(0));
     session.skip();
     session.set_text("a", "first".into());
     session.set_text("b", "second".into());
@@ -107,6 +111,7 @@ fn saved_keys_advance_and_newer_drafts_survive() {
 fn failed_save_requires_fresh_list_and_validation_for_retry() {
     let mut session = Session::new("de");
     session.replace_list(list("one", &[&["a"]]));
+    assert!(session.select(0));
     session.set_text("a", "Hallo".into());
     let sent = validated(&mut session);
     assert!(session.fail_save(&sent));
@@ -130,6 +135,7 @@ fn failed_save_requires_fresh_list_and_validation_for_retry() {
 fn failed_validation_at_save_preserves_all_forms_and_problems() {
     let mut session = Session::new("de");
     session.replace_list(list("one", &[&["a", "b"]]));
+    assert!(session.select(0));
     session.set_text("a", "eins".into());
     session.set_text("b", "zwei".into());
     let sent = validated(&mut session);
@@ -155,6 +161,7 @@ fn drafts_remain_available_to_copy_when_a_locale_cannot_be_listed() {
     let mut session = Session::new("de");
     let list = list("one", &[&["a", "b"]]);
     session.replace_list(list.clone());
+    assert!(session.select(0));
     session.set_text("a", "eins".into());
     session.set_text("b", "zwei".into());
     assert!(session.unavailable_drafts().is_empty());
@@ -204,6 +211,7 @@ fn search_matches_keys_and_english_in_either_form_without_splitting_pairs() {
     s.replace_list(searchable_list());
     assert!(s.set_query("  sAvE  ".into()));
     assert_eq!(s.visible_indices(), &[1, 2]);
+    assert!(s.select(1));
     assert_eq!(s.current().unwrap().keys, ["item.one", "item.other"]);
     assert_eq!(s.validation_request().unwrap().drafts().len(), 2);
     assert!(!s.select(0));
@@ -218,6 +226,7 @@ fn filtering_retains_drafts_and_hides_nonmatching_entries_from_validation_and_sa
     // The work queue: Review first, then Missing in Lexmit's order.
     s.set_filter(Filter::ToDo);
     s.replace_list(searchable_list());
+    assert!(s.select(0));
     s.set_text("account.title", "Konto".into());
     let previous = s.validation_request().unwrap();
     s.set_query("not in this queue".into());
@@ -232,7 +241,7 @@ fn filtering_retains_drafts_and_hides_nonmatching_entries_from_validation_and_sa
     assert!(s.unavailable_drafts().is_empty());
     s.set_query(" ".into());
     assert_eq!(s.visible_indices(), &[0, 1, 2, 3]);
-    assert_eq!(s.current_index(), Some(0));
+    assert_eq!(s.current_index(), None);
     assert_eq!(s.draft_text("account.title"), "Konto");
 }
 
@@ -252,6 +261,7 @@ fn skip_and_save_follow_sparse_matches_across_reordering() {
         ],
     ));
     s.set_query("match".into());
+    assert!(s.select(0));
     s.skip();
     assert_eq!(s.current_index(), Some(2));
     assert_eq!(s.current_visible_index(), Some(1));
@@ -292,12 +302,13 @@ fn sessions_isolate_search_and_match_a_newly_changed_source_on_refresh() {
         .source
         .insert("item.other".into(), "BRÖTCHEN".into());
     s.replace_list(updated);
-    assert_eq!(s.current_index(), Some(1));
+    assert_eq!(s.visible_indices(), &[1]);
+    assert_eq!(s.current_index(), None);
 
     let mut other = Session::new("de");
     other.replace_list(searchable_list());
     assert!(other.query().is_empty());
-    assert_eq!(other.current_index(), Some(0));
+    assert_eq!(other.current_index(), None);
 }
 
 #[test]
@@ -314,9 +325,11 @@ fn large_sparse_filter_keeps_queue_order_and_draft_membership() {
     }
     let mut s = Session::new("de");
     s.replace_list(entries);
+    assert!(s.select(0));
     s.set_text("catalog.0", "Draft".into());
     s.set_query("needle".into());
     assert_eq!(s.visible_indices(), &[111, 5_001, 9_999]);
+    assert!(s.select(111));
     s.skip();
     assert_eq!(s.current_index(), Some(5_001));
     assert!(s.unavailable_drafts().is_empty());
@@ -361,6 +374,7 @@ fn review_rows_come_first_and_filters_split_the_two_worklists() {
     // The work queue: Review first, then Missing in Lexmit's order.
     s.set_filter(Filter::ToDo);
     s.replace_list(searchable_list());
+    assert!(s.select(0));
     s.replace_reviews(reviews(
         "r1",
         vec![review("menu.save", "Save all", "Alles speichern")],
@@ -371,6 +385,7 @@ fn review_rows_come_first_and_filters_split_the_two_worklists() {
     assert_eq!(s.current_index(), Some(1));
     s.set_filter(Filter::Review);
     assert_eq!(s.visible_indices(), &[0]);
+    assert!(s.select(0));
     assert_eq!(s.current_review().unwrap().key, "menu.save");
     s.set_filter(Filter::Missing);
     assert_eq!(s.visible_indices(), &[1, 2, 3, 4]);
@@ -383,6 +398,7 @@ fn review_rows_come_first_and_filters_split_the_two_worklists() {
 fn review_keep_needs_no_draft_and_an_edit_is_only_a_difference() {
     let mut s = Session::new("de");
     s.replace_reviews(reviews("r1", vec![review("a", "Open", "Öffnen")]));
+    assert!(s.select(0));
     assert_eq!(s.field_text("a"), "Öffnen");
     let keep = s.validation_request().unwrap();
     assert_eq!(
@@ -451,6 +467,7 @@ fn saving_a_review_uses_the_review_snapshot_and_moves_to_the_next_review() {
 fn a_review_that_lexmit_cannot_prepare_leaves_missing_entries_usable() {
     let mut s = Session::new("de");
     s.replace_list(list("t1", &[&["a"]]));
+    assert!(s.select(0));
     s.fail_reviews("history-incomplete".into());
     assert_eq!(s.review_error(), Some("history-incomplete"));
     assert!(!s.needs_refresh());
@@ -462,6 +479,7 @@ fn a_review_that_lexmit_cannot_prepare_leaves_missing_entries_usable() {
 fn a_rejected_keep_keeps_the_problem_for_its_key() {
     let mut s = Session::new("de");
     s.replace_reviews(reviews("r1", vec![review("a", "{n} mods", "{count} Mods")]));
+    assert!(s.select(0));
     let keep = s.validation_request().unwrap();
     let problems = vec![KeyProblem {
         key: "a".into(),
@@ -481,6 +499,7 @@ fn a_rejected_keep_keeps_the_problem_for_its_key() {
 fn a_pending_refresh_after_a_save_keeps_other_drafts_in_place() {
     let mut session = Session::new("de");
     session.replace_list(list("one", &[&["a"], &["b"]]));
+    assert!(session.select(0));
     session.skip();
     session.set_text("b", "zwei".into());
     session.select(0);
@@ -683,6 +702,7 @@ fn an_accepted_edit_is_a_difference_from_the_stored_text_and_saves_with_its_snap
         ],
     ));
     s.set_filter(Filter::Accepted);
+    assert!(s.select(1));
     assert_eq!(s.field_text("quit"), "Beenden");
     // Unchanged text still goes to Lexmit, which answers Skip.
     assert_eq!(
@@ -741,6 +761,7 @@ fn a_review_required_refusal_keeps_the_accepted_draft() {
         vec![accepted_entry("quit", "Quit", "Beenden")],
     ));
     s.set_filter(Filter::Accepted);
+    assert!(s.select(0));
     s.set_text("quit", "Quit".into());
     let request = s.validation_request().unwrap();
     let refused = PlanResult::Invalid {
@@ -759,6 +780,7 @@ fn a_review_required_refusal_keeps_the_accepted_draft() {
 fn a_failed_accepted_list_leaves_the_work_lists_usable() {
     let mut s = Session::new("de");
     s.replace_list(list("t1", &[&["missing"]]));
+    assert!(s.select(0));
     s.fail_accepted("no accepted".into());
     assert_eq!(s.accepted_error(), Some("no accepted"));
     assert_eq!(s.current().unwrap().keys, ["missing"]);
@@ -809,11 +831,13 @@ fn clearing_accepted_drops_its_rows_and_snapshot_and_leaves_its_filter() {
         vec![accepted_entry("quit", "Quit", "Beenden")],
     ));
     s.set_filter(Filter::Accepted);
+    assert!(s.select(1));
     s.set_text("quit", "Schließen".into());
     s.clear_accepted();
     assert!(!s.wants_accepted());
     assert_eq!(s.filter(), Filter::All);
-    assert_eq!(s.current().unwrap().keys, ["missing"]);
+    assert_eq!(s.visible_indices(), &[0]);
+    assert_eq!(s.current_index(), None);
     // The draft is no longer reachable from a row, so it stays available to copy.
     assert_eq!(s.unavailable_drafts()[0].text, "Schließen");
 }
@@ -827,6 +851,7 @@ fn a_failed_accepted_refresh_does_not_keep_the_old_snapshot() {
         vec![accepted_entry("quit", "Quit", "Beenden")],
     ));
     s.set_filter(Filter::Accepted);
+    assert!(s.select(0));
     s.set_text("quit", "Schließen".into());
     s.invalidate_list();
     s.replace_list(list("t2", &[]));
@@ -843,8 +868,10 @@ fn a_missing_failure_keeps_listed_accepted_drafts_editable() {
         "a1",
         vec![accepted_entry("quit", "Quit", "Beenden")],
     ));
+    assert!(s.select(0));
     s.set_text("missing", "Fehlt".into());
     s.set_filter(Filter::Accepted);
+    assert!(s.select(1));
     s.set_text("quit", "Schließen".into());
     s.fail_list();
     s.replace_accepted(accepted(
@@ -921,6 +948,8 @@ fn all_leaves_out_missing_rows_from_a_failed_list_but_keeps_their_drafts() {
     // Only the current Accepted row for `count`, not the cached Missing one too.
     assert_eq!(s.visible_indices(), &[2]);
     assert_eq!(s.query_counts().all, 1);
+    assert_eq!(s.current_index(), None);
+    assert!(s.select(2));
     assert_eq!(s.current_accepted().unwrap().key, "count");
     assert_eq!(s.unavailable_drafts()[0].text, "Titel");
     // To do and Missing still show the cached rows, under the list's error.
@@ -966,6 +995,7 @@ fn a_closed_row_stays_closed_while_the_saved_key_moves_to_accepted() {
     let mut s = Session::new("de");
     s.replace_list(list("t1", &[&["only"]]));
     s.replace_accepted(accepted("a1", vec![]));
+    assert!(s.select(0));
     s.set_text("only", "Einzig".into());
     let sent = validated(&mut s);
     assert!(s.finish_save(
@@ -984,7 +1014,101 @@ fn a_closed_row_stays_closed_while_the_saved_key_moves_to_accepted() {
     ));
     assert_eq!(s.visible_indices().len(), 1);
     assert_eq!(s.current_index(), None);
-    // Choosing a row, or a filter, opens rows again.
+    // Switching filters keeps the row closed.
     assert!(s.set_filter(Filter::Accepted));
+    assert_eq!(s.current_index(), None);
+    assert!(s.select(0));
     assert_eq!(s.current_accepted().unwrap().key, "only");
+}
+
+#[test]
+fn browse_mode_lists_every_row_without_opening_one() {
+    let mut s = Session::new("de");
+    s.replace_list(list("t1", &[&["b"], &["d"]]));
+    s.replace_reviews(reviews("r1", vec![review("c", "C", "Ceh")]));
+    s.replace_accepted(accepted("a1", vec![accepted_entry("a", "A", "Ah")]));
+    assert_eq!(s.visible_indices().len(), 4);
+    assert_eq!(s.current_index(), None);
+    assert!(s.validation_request().is_none());
+    // Neither a filter nor a search picks a row.
+    assert!(s.set_filter(Filter::ToDo));
+    assert_eq!(s.current_index(), None);
+    assert!(s.set_query("d".into()));
+    assert_eq!(s.current_index(), None);
+    assert!(s.set_query(String::new()));
+    assert!(s.set_filter(Filter::All));
+    assert_eq!(s.current_index(), None);
+    // A later refresh of every list still opens nothing.
+    s.replace_list(list("t2", &[&["b"], &["d"]]));
+    s.replace_reviews(reviews("r2", vec![review("c", "C", "Ceh")]));
+    assert_eq!(s.current_index(), None);
+}
+
+#[test]
+fn browse_mode_closes_a_row_its_search_hides_and_keeps_the_draft() {
+    let mut s = Session::new("de");
+    s.replace_list(list("t1", &[&["alpha"], &["beta"]]));
+    assert!(s.select(0));
+    s.set_text("alpha", "Alpha".into());
+    // A search that still shows the row keeps it open.
+    assert!(s.set_query("alp".into()));
+    assert_eq!(s.current().unwrap().keys, vec!["alpha"]);
+    assert!(s.set_query("beta".into()));
+    assert_eq!(s.current_index(), None);
+    assert!(s.save_request().is_none());
+    assert!(s.set_query(String::new()));
+    assert_eq!(s.current_index(), None);
+    assert!(s.select(0));
+    assert_eq!(s.field_text("alpha"), "Alpha");
+}
+
+#[test]
+fn deselect_keeps_drafts_and_a_refresh_does_not_reopen_the_row() {
+    let mut s = Session::new("de");
+    s.replace_list(list("t1", &[&["a"], &["b"]]));
+    assert!(s.select(1));
+    s.set_text("b", "Beh".into());
+    let request = s.validation_request().unwrap();
+    assert!(s.deselect());
+    assert!(!s.deselect());
+    assert_eq!(s.current_index(), None);
+    assert!(!s.apply_validation(&request, PlanResult::Write));
+    assert!(s.save_request().is_none());
+    s.replace_list(list("t2", &[&["a"], &["b"]]));
+    assert_eq!(s.current_index(), None);
+    assert_eq!(s.draft_text("b"), "Beh");
+    assert!(s.unavailable_drafts().is_empty());
+}
+
+#[test]
+fn browse_mode_keeps_the_save_and_skip_flow() {
+    let mut s = Session::new("de");
+    s.replace_list(list("t1", &[&["a"], &["b"], &["c"]]));
+    assert!(s.select(0));
+    s.set_text("a", "Ah".into());
+    let sent = validated(&mut s);
+    assert!(s.finish_save(
+        &sent,
+        &SaveResult::Saved {
+            keys: vec!["a".into()],
+            snapshot: "t2".into()
+        }
+    ));
+    s.replace_list(list("t2", &[&["b"], &["c"]]));
+    assert_eq!(s.current().unwrap().keys, vec!["b"]);
+    assert!(s.skip());
+    assert_eq!(s.current().unwrap().keys, vec!["c"]);
+    assert!(s.skip());
+    assert_eq!(s.current_index(), None);
+}
+
+#[test]
+fn browse_mode_moves_on_from_a_row_removed_elsewhere_but_never_wraps_to_the_top() {
+    let mut s = Session::new("de");
+    s.replace_list(list("t1", &[&["a"], &["b"], &["c"]]));
+    assert!(s.select(1));
+    s.replace_list(list("t2", &[&["a"], &["c"]]));
+    assert_eq!(s.current().unwrap().keys, vec!["c"]);
+    s.replace_list(list("t3", &[&["a"]]));
+    assert_eq!(s.current_index(), None);
 }

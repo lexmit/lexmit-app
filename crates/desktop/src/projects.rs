@@ -105,6 +105,8 @@ impl CheckoutState {
 struct Stored {
     version: u32,
     projects: Vec<StoredProject>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sidebar_width: Option<u16>,
     /// Folders the user removed, which discovery must not add back.
     #[serde(default)]
     removed: Vec<PathBuf>,
@@ -126,6 +128,7 @@ const VERSION: u32 = 1;
 
 pub(super) struct Projects {
     pub cards: Vec<ProjectCard>,
+    pub sidebar_width: Option<u16>,
     pub parked: BTreeMap<PathBuf, CheckoutState>,
     removed: BTreeSet<PathBuf>,
     /// Where the library is saved; `None` keeps it in memory only.
@@ -141,6 +144,7 @@ impl Projects {
     fn load_from(store: Option<PathBuf>) -> Self {
         let mut projects = Self {
             cards: Vec::new(),
+            sidebar_width: None,
             parked: BTreeMap::new(),
             removed: BTreeSet::new(),
             store,
@@ -160,6 +164,7 @@ impl Projects {
         };
         match serde_json::from_slice::<Stored>(&raw) {
             Ok(stored) if stored.version == VERSION => {
+                projects.sidebar_width = stored.sidebar_width;
                 for saved in stored.projects {
                     if projects.index(&saved.root).is_none() {
                         let mut card = ProjectCard::new(saved.root, saved.identity, saved.locale);
@@ -193,6 +198,13 @@ impl Projects {
         projects
     }
 
+    pub fn set_sidebar_width(&mut self, width: Option<u16>) {
+        if self.sidebar_width != width {
+            self.sidebar_width = width;
+            self.save();
+        }
+    }
+
     fn save(&self) {
         let Some(path) = &self.store else {
             return;
@@ -200,6 +212,7 @@ impl Projects {
         // JSON holds only Unicode paths. Such a folder still works for this run.
         let stored = Stored {
             version: VERSION,
+            sidebar_width: self.sidebar_width,
             projects: self
                 .cards
                 .iter()
@@ -440,6 +453,16 @@ mod tests {
     use super::*;
     use lexmit_protocol::{Entry, EntryKind, TranslateList};
 
+    #[test]
+    fn sidebar_width_survives_restart_and_can_return_to_auto() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || Projects::load_from(Some(dir.path().join("projects.json")));
+        load().set_sidebar_width(Some(366));
+        assert_eq!(load().sidebar_width, Some(366));
+        load().set_sidebar_width(None);
+        assert_eq!(load().sidebar_width, None);
+    }
+
     fn draft(text: &str) -> CheckoutState {
         let mut s = Session::new("uk");
         s.replace_list(TranslateList {
@@ -455,6 +478,7 @@ mod tests {
                 counterpart: None,
             }],
         });
+        assert!(s.select(0));
         s.set_text("title", text.into());
         CheckoutState {
             locale: "uk".into(),

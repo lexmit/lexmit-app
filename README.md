@@ -27,9 +27,9 @@ Each language opens on **All**, a grid of every key with its English beside the 
 
 On 0.4.0 and later, some Review rows offer **Prepare for review** first. It updates the selected language, records the review changes separately and refreshes the list so you can keep the translation. Record any saved translations for that language before preparing it. On 0.3.0 projects, ask a maintainer to prepare these rows.
 
-Press **Ctrl+F** to search by English wording, key or stored translation. **Enter** moves from search into the translation field. Missing entries that need both forms of a pair show both fields together. **Ctrl+Enter** keeps or saves through Lexmit and advances within the filtered rows. **Alt+Up** and **Alt+Down** move between rows, and **Skip** retains the unfinished text.
+A language opens on its list from the top, with no row open. Click a row to open it. With the list focused, press **Enter** or **Alt+Down** for the first row and **Alt+Up** for the last. Press **Esc** or click the row’s close button to return to the list and keep your draft. Press **Ctrl+F** to search by English wording, key or stored translation. **Enter** moves from search into the open row's field, or opens the first match. Missing entries that need both forms of a pair show both fields together. **Ctrl+Enter** keeps or saves through Lexmit and advances within the filtered rows. **Alt+Up** and **Alt+Down** move between rows, and **Skip** retains the unfinished text.
 
-**Projects** returns to the library. Drafts, search and selection survive project and language switches during the current run. The app asks before discarding unfinished work on close. **Save & next** writes through Lexmit. The language panel shows how many saved entries are waiting. Choose **Record translations** to add that language's saved file to local history and refresh its counts. The first time, enter the name and GitHub-linked email or private GitHub address you want credited. Change them any time under **Translator credit** in the title bar. The app keeps your credit details and the record of saved work across restarts.
+**Projects** returns to the library. Drafts and searches survive project and language switches during the current run. Drag the right edge of the language sidebar to resize it. The app remembers your width across restarts. Double-click the edge to restore automatic sizing, or use the title bar button to hide the sidebar. When the sidebar is hidden or the window is narrow, switch languages in the title bar. The app asks before discarding unfinished work on close. **Save & next** writes through Lexmit. The language panel shows how many saved entries are waiting. Choose **Record translations** to add that language's saved file to local history and refresh its counts. The first time, enter the name and GitHub-linked email or private GitHub address you want credited. Change them any time under **Translator credit** in the title bar. The app keeps your credit details and the record of saved work across restarts.
 
 Downloaded projects and **Keep my folder as it is** give each language a separate working copy under the app's data folder, sharing the project's existing Git history. **Use my folder directly** records on the branch you already have checked out. Only the selected language's file is included. Recording runs Lexmit's staged check and stays on this device. Submission is still a separate step.
 
@@ -44,8 +44,8 @@ The interface language is independent of the project language being edited, and 
 <!-- prettier-ignore -->
 | Language | Translation | Contributors |
 | --- | --- | --- |
-| [English (en)](locales/en.json) | <img src="assets/i18n/status/en.svg" alt="English source: 149 valid strings."> Complete | - |
-| [Русский (ru)](locales/ru.json) | <img src="assets/i18n/status/ru.svg" alt="Русский (ru): 149 accepted, 0 review, 0 missing; Complete."> Complete | [ShulhaOleh](https://github.com/ShulhaOleh) |
+| [English (en)](locales/en.json) | <img src="assets/i18n/status/en.svg" alt="English source: 151 valid strings."> Complete | - |
+| [Русский (ru)](locales/ru.json) | <img src="assets/i18n/status/ru.svg" alt="Русский (ru): 151 accepted, 0 review, 0 missing; Complete."> Complete | [ShulhaOleh](https://github.com/ShulhaOleh) |
 
 <div class="i18n-status-legend"><img src="assets/i18n/status/legend/accepted.svg" alt=""> Accepted <img src="assets/i18n/status/legend/review.svg" alt=""> Review <img src="assets/i18n/status/legend/missing.svg" alt=""> Missing</div>
 
