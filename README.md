@@ -44,8 +44,8 @@ The interface language is independent of the project language being edited, and 
 <!-- prettier-ignore -->
 | Language | Translation | Contributors |
 | --- | --- | --- |
-| [English (en)](locales/en.json) | <img src="assets/i18n/status/en.svg" alt="English source: 152 valid strings."> Complete | - |
-| [Русский (ru)](locales/ru.json) | <img src="assets/i18n/status/ru.svg" alt="Русский (ru): 152 accepted, 0 review, 0 missing; Complete."> Complete | [ShulhaOleh](https://github.com/ShulhaOleh) |
+| [English (en)](locales/en.json) | <img src="assets/i18n/status/en.svg" alt="English source: 151 valid strings."> Complete | - |
+| [Русский (ru)](locales/ru.json) | <img src="assets/i18n/status/ru.svg" alt="Русский (ru): 151 accepted, 0 review, 0 missing; Complete."> Complete | [ShulhaOleh](https://github.com/ShulhaOleh) |
 
 <div class="i18n-status-legend"><img src="assets/i18n/status/legend/accepted.svg" alt=""> Accepted <img src="assets/i18n/status/legend/review.svg" alt=""> Review <img src="assets/i18n/status/legend/missing.svg" alt=""> Missing</div>
 

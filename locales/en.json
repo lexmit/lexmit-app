@@ -133,7 +133,6 @@
         "localRepository": "Local repository",
         "drafts": "Unsaved drafts",
         "complete": "{count} up to date",
-        "review": "{count} review",
         "statusUnavailable": "Status unavailable",
         "more": "More actions",
         "relocate": "Choose another folder...",
