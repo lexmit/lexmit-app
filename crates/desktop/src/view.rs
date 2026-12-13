@@ -382,6 +382,57 @@ impl Editor {
             self.bind_fields(window, cx, true);
         }
     }
+
+    /// Open the first visible row when none is open, or move into the open one.
+    pub(crate) fn open_first_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.busy.is_some() {
+            return false;
+        }
+        let Some(session) = self.sessions.get_mut(&self.locale) else {
+            return false;
+        };
+        if session.current_index().is_none() {
+            let Some(&index) = session.visible_indices().first() else {
+                return false;
+            };
+            session.select(index);
+            self.error = None;
+            self.notice = None;
+        }
+        self.bind_fields(window, cx, true);
+        true
+    }
+
+    /// Close the open row. Its drafts stay, and the list keeps its scroll position.
+    pub(crate) fn deselect_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy.is_some() {
+            return;
+        }
+        let Some(session) = self.sessions.get_mut(&self.locale) else {
+            return;
+        };
+        if session.deselect() {
+            self.error = None;
+            self.notice = None;
+            // Keep keyboard navigation active after the field loses focus.
+            self.bind_fields(window, cx, false);
+            self.focus.focus(window, cx);
+        }
+    }
+
+    /// Whether Escape belongs to the open row: focus is in one of its fields or on the window
+    /// itself, not in a menu, a dialog or the search.
+    fn escape_closes_row(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.session().is_some_and(|s| s.current_index().is_some())
+            && (self.focus.is_focused(window)
+                || self.fields.iter().any(|field| {
+                    field
+                        .state
+                        .read(cx)
+                        .focus_handle(cx)
+                        .contains_focused(window, cx)
+                }))
+    }
 }
 
 impl Render for Editor {
@@ -431,7 +482,7 @@ impl Editor {
             })
             .capture_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 let stroke = &event.keystroke;
-                if event.is_held {
+                if event.is_held || window.has_active_dialog(cx) {
                     return;
                 }
                 let key = stroke.key.as_str();
@@ -446,14 +497,24 @@ impl Editor {
                     && !stroke.modifiers.control
                     && view.checkout.is_some()
                 {
+                    // With no row open, Alt+Down opens the first row and Alt+Up the last.
                     match key {
                         "down" => view.move_in_queue(true, window, cx),
                         "up" => view.move_in_queue(false, window, cx),
                         "left" => view.show_home(window, cx),
                         _ => return,
                     }
+                } else if stroke.modifiers.modified() || view.checkout.is_none() {
+                    return;
                 } else if key == "escape" && view.search_is_focused(window, cx) {
                     view.close_search(window, cx);
+                } else if key == "escape" && view.escape_closes_row(window, cx) {
+                    view.deselect_row(window, cx);
+                } else if key == "enter" && view.focus.is_focused(window) {
+                    // Only the window itself: a focused button or link keeps its own Enter.
+                    if !view.open_first_row(window, cx) {
+                        return;
+                    }
                 } else {
                     return;
                 }

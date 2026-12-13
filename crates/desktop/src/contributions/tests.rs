@@ -714,6 +714,7 @@ fn accepted_edits_on_zero_four_record_and_pass_staged_verification() {
     assert!(session.replace_list(client.list("it").unwrap()));
     assert!(session.replace_accepted(client.accepted_list("it").unwrap()));
     assert!(session.set_filter(Filter::Accepted));
+    assert!(session.select(session.visible_indices()[0]));
     assert_eq!(session.current_accepted().unwrap().key, "hello");
     assert!(session.set_text("hello", "Salve".into()));
     let validation = session.validation_request().unwrap();
@@ -826,9 +827,11 @@ fn prepares_implicit_review_in_the_active_language_checkout() {
         let mut session = Session::new("it");
         session.replace_list(client.list("it").unwrap());
         assert!(session.set_filter(Filter::Missing));
+        assert!(session.select(session.visible_indices()[0]));
         assert!(session.set_text("bye", "Arrivederci".into()));
         session.replace_reviews(before);
         assert!(session.set_filter(Filter::Review));
+        assert!(session.select(session.visible_indices()[0]));
         let blocked = session.validation_request().unwrap();
         let plan = client
             .review_validate("it", "hello", ReviewAction::Keep, None)

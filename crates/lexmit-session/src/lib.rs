@@ -227,9 +227,6 @@ pub struct Session {
     /// Set by a save, so the next refresh moves on from the saved row even when it stays
     /// listed, such as an Accepted edit or a Missing row that becomes Accepted.
     advance: bool,
-    /// A save closed the row. Later refreshes of the same save, which can briefly empty
-    /// the view, must not reopen one.
-    closed: bool,
     rows_revision: u64,
     available_keys: HashSet<String>,
     drafts: BTreeMap<String, String>,
@@ -241,6 +238,7 @@ pub struct Session {
 }
 
 impl Session {
+    /// Start with no selection. Only an explicit choice opens the first row.
     pub fn new(locale: impl Into<String>) -> Self {
         Self {
             locale: locale.into(),
@@ -258,7 +256,6 @@ impl Session {
             rows: HashMap::new(),
             counts: QueryCounts::default(),
             advance: false,
-            closed: false,
             rows_revision: 0,
             available_keys: HashSet::new(),
             drafts: BTreeMap::new(),
@@ -460,12 +457,10 @@ impl Session {
     }
 
     fn refilter(&mut self) {
-        self.closed = false;
         let visible = self.matching();
         self.set_visible(visible);
         if self.current_visible_index().is_none() {
-            self.selected = self.visible.first().copied();
-            self.invalidate_validation();
+            self.deselect();
         }
     }
 
@@ -538,8 +533,7 @@ impl Session {
     fn rebuild(&mut self, apply: impl FnOnce(&mut Self)) {
         let current = self.current_visible_index();
         // After a save, the saved row itself is not where the translator goes next.
-        let advance = std::mem::take(&mut self.advance);
-        let skip = usize::from(advance);
+        let skip = usize::from(std::mem::take(&mut self.advance));
         let following: Vec<Identity> = current
             .map(|row| {
                 self.visible[(row + skip).min(self.visible.len())..]
@@ -548,24 +542,15 @@ impl Session {
                     .collect()
             })
             .unwrap_or_default();
-        let was_empty = self.visible.is_empty();
         apply(self);
         let visible = self.matching();
-        self.selected = if current.is_some() {
-            let new_positions: HashMap<_, _> =
-                visible.iter().map(|&i| (self.identity(i), i)).collect();
-            following
-                .iter()
-                .find_map(|id| new_positions.get(id).copied())
-                // A save with nothing after it closes the row, as a skip does.
-                .or_else(|| (!advance).then(|| visible.first().copied()).flatten())
-        } else if was_empty && !self.closed {
-            visible.first().copied()
-        } else {
-            // The user skipped or saved the final row, and can choose another row explicitly.
+        // Keep the open row or its next surviving neighbour. Never wrap to the top.
+        self.selected = if following.is_empty() {
             None
+        } else {
+            let positions: HashMap<_, _> = visible.iter().map(|&i| (self.identity(i), i)).collect();
+            following.iter().find_map(|id| positions.get(id).copied())
         };
-        self.closed = self.selected.is_none() && (self.closed || current.is_some() && advance);
         self.set_visible(visible);
         self.available_keys.clear();
         let missing = self.entries.iter().flat_map(|entry| entry.keys.iter());
@@ -592,11 +577,19 @@ impl Session {
         if !self.rows.contains_key(&index) {
             return false;
         }
-        self.closed = false;
         if self.selected != Some(index) {
             self.selected = Some(index);
             self.invalidate_validation();
         }
+        true
+    }
+
+    /// Close the open row. Drafts stay, and a later refresh does not reopen a row.
+    pub fn deselect(&mut self) -> bool {
+        if self.selected.take().is_none() {
+            return false;
+        }
+        self.invalidate_validation();
         true
     }
 

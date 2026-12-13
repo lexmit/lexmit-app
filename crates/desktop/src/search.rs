@@ -92,6 +92,9 @@ impl Editor {
             ) {
                 if let Some(field) = view.fields.first() {
                     field.state.read(cx).focus_handle(cx).focus(window, cx);
+                } else {
+                    // Nothing is open, so Enter opens the first match.
+                    view.open_first_row(window, cx);
                 }
                 return;
             }

@@ -455,6 +455,7 @@ mod tests {
                 counterpart: None,
             }],
         });
+        assert!(s.select(0));
         s.set_text("title", text.into());
         CheckoutState {
             locale: "uk".into(),

@@ -915,6 +915,7 @@ impl Editor {
     }
 
     fn park_current(&mut self) {
+        self.grid_rows = None;
         self.validation_task = None;
         self.search = None;
         self.fields.clear();
@@ -1138,6 +1139,10 @@ impl Editor {
                         view.projects.set_locale(&root, &opened.locale);
                         let parked = view.projects.parked.remove(&root).unwrap_or_default();
                         view.sessions = parked.sessions;
+                        // A project opens on its list, from the top, whatever was open before.
+                        for session in view.sessions.values_mut() {
+                            session.deselect();
+                        }
                         view.client = Some(opened.client);
                         view.scoped_sync = opened.scoped_sync;
                         view.locale_workdir = Some(opened.workdir);
@@ -1314,6 +1319,10 @@ impl Editor {
         }
         if let Some(root) = &self.checkout {
             self.projects.set_locale(root, &id);
+        }
+        // A language opens on its list, even one visited before with a row open.
+        if let Some(session) = self.sessions.get_mut(&id) {
+            session.deselect();
         }
         self.locale = id;
         self.recorded = false;
