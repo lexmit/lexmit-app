@@ -418,6 +418,10 @@ struct Field {
     _events: Subscription,
 }
 
+/// Frames a reveal may take: one to lay the row out open, one to scroll to it, and spares
+/// for a row that was not measured yet.
+const REVEAL_FRAMES: u8 = 4;
+
 struct Editor {
     language: &'static str,
     focus: FocusHandle,
@@ -425,7 +429,10 @@ struct Editor {
     // The rows the grid last measured: checkout, locale and the session's row revision.
     grid_rows: Option<(Option<PathBuf>, String, u64)>,
     grid_open: Option<usize>,
-    grid_reveal: bool,
+    // Frames left to bring the open row fully into view, while a reveal is pending.
+    grid_reveal: Option<u8>,
+    /// How the window's size arranges the editor, decided once per frame.
+    layout: view::Layout,
     initial_locale: Option<String>,
     checkout: Option<PathBuf>,
     projects: Projects,
@@ -472,7 +479,8 @@ impl Editor {
             grid: ListState::new(0, ListAlignment::Top, px(400.)),
             grid_rows: None,
             grid_open: None,
-            grid_reveal: false,
+            grid_reveal: None,
+            layout: view::Layout::default(),
             initial_locale: None,
             checkout: None,
             projects: Projects::load(),
@@ -1456,8 +1464,11 @@ impl Editor {
                 })
                 .collect();
             for (key, value) in drafts {
-                let state =
-                    cx.new(|cx| TextareaState::new(window, cx).rows(3).default_value(value));
+                let state = cx.new(|cx| {
+                    TextareaState::new(window, cx)
+                        .auto_grow(1, 5)
+                        .default_value(value)
+                });
                 let input_key = key.clone();
                 let events =
                     cx.subscribe_in(&state, window, move |this, state, event, window, cx| {
@@ -1529,7 +1540,7 @@ impl Editor {
 
     /// Scroll the grid to the selection once its rows are laid out.
     fn reveal_selection(&mut self) {
-        self.grid_reveal = true;
+        self.grid_reveal = Some(REVEAL_FRAMES);
     }
 
     fn validate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2002,33 +2013,7 @@ fn main() {
                 ])
                 .expect("bundled fonts load");
             gpui_kit::component::set_locale(system_language());
-            Theme::change(ThemeMode::Dark, None, cx);
-            Theme::update(cx, |theme| {
-                // GNOME rounds window corners; a square client-drawn frame looks foreign there.
-                theme.window_radius = px(10.);
-                theme.window_border = rgb(0x373e39).into();
-                theme.colors.primary = rgb(0x93caa9).into();
-                theme.colors.primary_hover = rgb(0xa1d4b5).into();
-                theme.colors.primary_active = rgb(0x83b997).into();
-                theme.colors.primary_foreground = rgb(0x101712).into();
-                theme.colors.ring = rgb(0x93caa9).into();
-                // Buttons keep their own colours, which default to near-white in dark mode;
-                // the one filled action should carry the app's green instead.
-                theme.colors.button_primary = rgb(0x93caa9).into();
-                theme.colors.button_primary_hover = rgb(0xa1d4b5).into();
-                theme.colors.button_primary_active = rgb(0x83b997).into();
-                theme.colors.button_primary_foreground = rgb(0x101712).into();
-                // The parts nobody draws on purpose: caret, selection and scrollbar.
-                theme.colors.caret = rgb(0x9bd0ad).into();
-                theme.colors.selection = rgba(0x9bd0ad40).into();
-                theme.colors.scrollbar = rgba(0x00000000).into();
-                theme.colors.scrollbar_thumb = rgba(0x9fae9f59).into();
-                theme.colors.scrollbar_thumb_hover = rgba(0xb1b9b18c).into();
-                // Ghost buttons hover at half this, which has to read on every surface.
-                theme.colors.accent = rgb(0x363f39).into();
-                // Field borders are component boundaries: at least 3:1 on PANEL and RAISED.
-                theme.colors.input = rgb(0x6b766e).into();
-            });
+            view::apply_theme(cx);
             let bounds = Bounds::centered(None, size(px(1060.), px(730.)), cx);
             // The app draws its own title bar. GNOME on Wayland offers no server-side
             // decorations, so without one the window had no controls and could not be moved.

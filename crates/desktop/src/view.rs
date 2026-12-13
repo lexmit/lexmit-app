@@ -9,29 +9,97 @@ mod author;
 mod grid;
 mod languages;
 mod library;
+mod palette;
 
-// Two neutral layers: the content canvas, and the chrome (title bar, sidebar, status bar)
-// a step lighter. The open entry is the one raised surface. Rules are kept for real
-// boundaries only, so they can afford to be quiet.
-const CANVAS: u32 = 0x181b1a;
-const PANEL: u32 = 0x1f2321;
-const RAISED: u32 = 0x252b27;
-const LINE: u32 = 0x2e3531;
-// Marks an empty cell without competing with text.
-const FAINT: u32 = 0x6b746d;
-const INK: u32 = 0xeeefe9;
-const MUTED: u32 = 0xb1b9b1;
-const SUBTLE: u32 = 0x959f97;
-const ACCENT: u32 = 0x9bd0ad;
-const SELECTED: u32 = 0x303f35;
-// Review is the one state that asks for a decision, so it gets the only amber.
-const REVIEW: u32 = 0xd9b26f;
-// Errors get a red that appears nowhere else, on a surface tinted toward it.
-const DANGER: u32 = 0xef8a80;
-const DANGER_SURFACE: u32 = 0x2e2321;
-// Text being translated is set like a book, in one reading face for every language;
-// everything around it stays in the desktop's sans. Noto Serif covers Latin, Cyrillic
-// and Greek, and fontconfig falls back to Noto Serif CJK for Chinese and Japanese.
+pub(crate) use palette::apply_theme;
+use palette::*;
+
+/// The inset of rows and the open leaf inside the measure, and of text inside them.
+const GUTTER: f32 = 12.;
+/// The gutter holds the 12px state mark between two 12px insets in compact lists.
+const GAP: f32 = 36.;
+/// The State column of a mixed list, when there is room for it.
+const STATE: f32 = 104.;
+/// Below this window width the language list folds into a picker in the title bar.
+const SIDEBAR_RETURNS: f32 = 1000.;
+/// A reading column grows to this and no wider; wider windows centre the measure.
+const COLUMN_MAX: f32 = 560.;
+/// Side by side columns narrower than this stack the open entry's English over its field.
+const COLUMN_STACK: f32 = 280.;
+/// A mixed list keeps a State column only while both columns stay this wide; otherwise
+/// the state moves into each row's key line.
+const STATE_COLUMN_MIN: f32 = 400.;
+
+/// Editor dimensions in logical pixels, excluding the window frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Layout {
+    /// The language list's width, or `None` when it is folded into the title bar.
+    pub(crate) sidebar: Option<f32>,
+    /// The editor's width beside the sidebar.
+    workspace: f32,
+    width: f32,
+    height: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::new(1060., 730.)
+    }
+}
+
+impl Layout {
+    pub(crate) fn new(width: f32, height: f32) -> Self {
+        let sidebar = (width >= SIDEBAR_RETURNS).then(|| (width * 0.24).clamp(272., 288.));
+        Self {
+            sidebar,
+            workspace: width - sidebar.unwrap_or_default(),
+            width,
+            height,
+        }
+    }
+
+    /// Short windows tighten vertical space so the entry and its actions stay in view.
+    fn short(&self) -> bool {
+        self.height < 600.
+    }
+
+    fn state_width(state: bool) -> f32 {
+        if state { STATE + GAP } else { 0. }
+    }
+
+    /// The inset either side of the measure: the gutter, or more to centre it.
+    fn margin(&self, state: bool) -> f32 {
+        // Leave space at the edges as the window approaches the sidebar threshold.
+        // This limits the change in line length when language navigation returns.
+        let limit = if self.width < SIDEBAR_RETURNS {
+            368.
+        } else {
+            COLUMN_MAX
+        };
+        let measure = 2. * limit + GAP + Self::state_width(state) + 2. * GUTTER;
+        ((self.workspace - measure) / 2.).max(GUTTER)
+    }
+
+    /// One reading column's width, side by side.
+    fn column(&self, state: bool) -> f32 {
+        let text = self.workspace - 2. * (self.margin(state) + GUTTER);
+        (text - GAP - Self::state_width(state)) / 2.
+    }
+
+    /// Whether a mixed list has room for its State column.
+    fn state_column(&self) -> bool {
+        self.column(true) >= STATE_COLUMN_MIN
+    }
+
+    fn stacked(&self) -> bool {
+        self.column(false) < COLUMN_STACK
+    }
+
+    /// The tallest the open entry's English grows before it scrolls by itself.
+    fn passage_max(&self) -> f32 {
+        ((self.height - 300.) * 0.5).clamp(112., 392.)
+    }
+}
 const READING: &str = "Noto Serif";
 const DISPLAY: &str = READING;
 
@@ -102,7 +170,8 @@ fn marked_source(text: String) -> StyledText {
                 span,
                 HighlightStyle {
                     color: Some(rgb(ACCENT).into()),
-                    background_color: Some(rgba((ACCENT << 8) | 0x1c).into()),
+                    background_color: Some(rgba((ACCENT << 8) | 0x1a).into()),
+                    font_weight: Some(FontWeight::SEMIBOLD),
                     ..Default::default()
                 },
             )
@@ -123,8 +192,26 @@ fn inner_radii(radii: Corners<Pixels>) -> Corners<Pixels> {
     }
 }
 
+fn status_dot(review: bool) -> Div {
+    let color = if review { REVIEW } else { SUBTLE };
+    div()
+        .size(px(7.))
+        .rounded_full()
+        .border_1()
+        .border_color(rgb(color))
+        .when(review, |dot| dot.bg(rgb(color)))
+}
+
 fn label(text: String) -> Div {
     div().text_size(px(13.)).text_color(rgb(MUTED)).child(text)
+}
+
+fn kicker(text: String) -> Div {
+    div()
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(SUBTLE))
+        .child(text)
 }
 
 fn message(text: String) -> Div {
@@ -217,14 +304,17 @@ impl Editor {
         let editor = cx.weak_entity();
         // The header is the window's title bar: empty space drags the window, and the
         // controls close through the same unsaved-drafts check as the compositor.
+        let picker = (self.layout.sidebar.is_none() && self.checkout.is_some())
+            .then(|| self.language_picker(cx));
         TitleBar::new()
-            // GNOME's header bars are about 47px; a taller bar read as a web page header.
-            .h(px(48.))
+            .h(px(if self.layout.short() { 40. } else { 48. }))
             .pl_2()
             .rounded_tl(radii.top_left)
             .rounded_tr(radii.top_right)
+            .border_b_1()
             .border_color(rgb(LINE))
             .bg(rgb(PANEL))
+            .text_color(rgb(INK))
             .on_close_window(move |_, window, cx| {
                 let close = editor
                     .update(cx, |view, cx| view.may_close(window, cx))
@@ -281,13 +371,17 @@ impl Editor {
                                     })),
                             ),
                         )
+                        .child(div().w(px(1.)).h(px(18.)).bg(rgb(LINE)))
                         .child(
-                            Icon::new(Glyph::ChevronRight)
-                                .size(px(12.))
-                                .text_color(rgb(SUBTLE)),
+                            one_line()
+                                .font_family(DISPLAY)
+                                .text_size(px(16.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(INK))
+                                .child(name),
                         )
-                        .child(one_line().font_weight(FontWeight::SEMIBOLD).child(name))
-                    }),
+                    })
+                    .children(picker.map(|picker| div().occlude().flex_shrink_0().child(picker))),
             )
             .child(
                 div().occlude().flex().gap_1().pr_2().child(settings).child(
@@ -438,14 +532,19 @@ impl Editor {
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.checkout.is_some() {
-            self.sync_grid();
+            self.sync_grid(window);
         }
         // gpui-kit's root already draws the client frame (shadow and resize edges) around
         // this view, so the view only rounds its own background to the window's corners.
         let radii = inner_radii(window_corner_radii(window, cx));
-        let narrow = window.viewport_size().width < px(1000.);
+        let viewport = window.viewport_size();
+        // Resize edges vary when tiled or maximized.
+        let frame = window_paddings(window);
+        let width = f32::from(viewport.width - frame.left - frame.right);
+        let height = f32::from(viewport.height - frame.top - frame.bottom);
+        self.layout = Layout::new(width, height);
         let dialog_open = window.has_active_dialog(cx);
-        self.content(radii, narrow, dialog_open, cx)
+        self.content(radii, dialog_open, cx)
     }
 }
 
@@ -453,7 +552,6 @@ impl Editor {
     fn content(
         &mut self,
         radii: Corners<Pixels>,
-        narrow: bool,
         dialog_open: bool,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -547,7 +645,9 @@ impl Editor {
                             .flex()
                             .min_h_0()
                             .flex_1()
-                            .child(self.languages(radii.bottom_left, narrow, cx))
+                            .when_some(self.layout.sidebar, |row, width| {
+                                row.child(self.languages(radii.bottom_left, width, cx))
+                            })
                             .child(self.workspace(cx)),
                     )
                 },
@@ -559,8 +659,65 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     // A glob import would bring in gpui's `test` macro in place of the built-in one.
-    use super::{inner_radii, placeholder_spans, placeholders, written_placeholder};
+    use super::{
+        Layout, SIDEBAR_RETURNS, inner_radii, placeholder_spans, placeholders, written_placeholder,
+    };
     use gpui_kit::{Corners, px};
+
+    #[test]
+    fn small_windows_fold_the_sidebar_and_keep_facing_columns() {
+        for (width, height) in [(780., 480.), (900., 700.)] {
+            let layout = Layout::new(width, height);
+            assert_eq!(layout.sidebar, None);
+            assert!(!layout.stacked());
+            assert!(
+                layout.column(false) >= 300.,
+                "{width}: {}",
+                layout.column(false)
+            );
+            assert!(!layout.state_column());
+        }
+        assert!(Layout::new(780., 480.).short());
+        assert!(!Layout::new(900., 700.).short());
+    }
+
+    #[test]
+    fn the_default_window_balances_the_columns_beside_the_sidebar() {
+        let layout = Layout::new(1060., 730.);
+        assert!(layout.sidebar.is_some());
+        let column = layout.column(false);
+        assert!((340. ..=420.).contains(&column), "{column}");
+        assert_eq!(layout.margin(false), 12.);
+    }
+
+    #[test]
+    fn wide_windows_centre_a_constrained_measure() {
+        let laptop = Layout::new(1440., 900.);
+        assert!(laptop.state_column());
+        assert!((480. ..=560.).contains(&laptop.column(false)));
+        for width in [1920., 2560.] {
+            let layout = Layout::new(width, 1080.);
+            assert_eq!(layout.column(false), 560.);
+            assert_eq!(layout.column(true), 560.);
+            assert!(layout.margin(false) > 100.);
+        }
+    }
+
+    #[test]
+    fn sidebar_transition_preserves_reading_width() {
+        let before = Layout::new(SIDEBAR_RETURNS - 1., 700.).column(false);
+        let after = Layout::new(SIDEBAR_RETURNS, 700.).column(false);
+        assert!(after >= 320., "{after}");
+        assert!((before - after).abs() <= 50., "{before} -> {after}");
+    }
+
+    #[test]
+    fn short_windows_bound_long_passages() {
+        let short = Layout::new(780., 480.);
+        assert_eq!(short.passage_max(), 112.);
+        let narrow = Layout::new(600., 700.);
+        assert!(narrow.stacked());
+    }
 
     #[test]
     fn placeholders_are_shown_with_the_braces_the_source_uses() {
