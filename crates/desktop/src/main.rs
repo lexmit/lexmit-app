@@ -97,7 +97,18 @@ fn system_language() -> &'static str {
 }
 
 // gpui-kit's default asset source serves only the icons its own components use.
-gpui_kit::assets::icon_assets!(ExtraIcons, [BookOpenText, Languages, Link, Pencil, X]);
+gpui_kit::assets::icon_assets!(
+    ExtraIcons,
+    [
+        BookOpenText,
+        Languages,
+        Link,
+        PanelLeftClose,
+        PanelLeftOpen,
+        Pencil,
+        X
+    ]
+);
 
 struct AppAssets;
 
@@ -433,6 +444,7 @@ struct Editor {
     grid_reveal: Option<u8>,
     /// How the window's size arranges the editor, decided once per frame.
     layout: view::Layout,
+    sidebar: view::Sidebar,
     initial_locale: Option<String>,
     checkout: Option<PathBuf>,
     projects: Projects,
@@ -481,6 +493,7 @@ impl Editor {
             grid_open: None,
             grid_reveal: None,
             layout: view::Layout::default(),
+            sidebar: view::Sidebar::default(),
             initial_locale: None,
             checkout: None,
             projects: Projects::load(),

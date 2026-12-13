@@ -10,9 +10,11 @@ mod grid;
 mod languages;
 mod library;
 mod palette;
+mod sidebar;
 
 pub(crate) use palette::apply_theme;
 use palette::*;
+pub(crate) use sidebar::Sidebar;
 
 /// The inset of rows and the open leaf inside the measure, and of text inside them.
 const GUTTER: f32 = 12.;
@@ -35,6 +37,8 @@ const STATE_COLUMN_MIN: f32 = 400.;
 pub(crate) struct Layout {
     /// The language list's width, or `None` when it is folded into the title bar.
     pub(crate) sidebar: Option<f32>,
+    /// How far the Record action has moved into the bottom bar (0 to 1).
+    record_reveal: f32,
     /// The editor's width beside the sidebar.
     workspace: f32,
     width: f32,
@@ -49,10 +53,20 @@ impl Default for Layout {
 
 impl Layout {
     pub(crate) fn new(width: f32, height: f32) -> Self {
-        let sidebar = (width >= SIDEBAR_RETURNS).then(|| (width * 0.24).clamp(272., 288.));
+        Self::with_sidebar(width, height, None, 1.)
+    }
+
+    fn with_sidebar(width: f32, height: f32, preferred: Option<u16>, reveal: f32) -> Self {
+        let sidebar = (reveal > 0. && width >= SIDEBAR_RETURNS).then(|| {
+            let desired = preferred
+                .map(f32::from)
+                .unwrap_or_else(|| (width * 0.24).clamp(272., 288.));
+            sidebar::clamp_width(desired, width)
+        });
         Self {
             sidebar,
-            workspace: width - sidebar.unwrap_or_default(),
+            record_reveal: if sidebar.is_some() { 1. - reveal } else { 1. },
+            workspace: width - sidebar.unwrap_or_default() * reveal,
             width,
             height,
         }
@@ -304,6 +318,27 @@ impl Editor {
         let editor = cx.weak_entity();
         // The header is the window's title bar: empty space drags the window, and the
         // controls close through the same unsaved-drafts check as the compositor.
+        let toggle = (self.checkout.is_some() && self.layout.width >= SIDEBAR_RETURNS).then(|| {
+            let (icon, key) = if self.sidebar.hidden {
+                (Glyph::PanelLeftOpen, "action.showLanguages")
+            } else {
+                (Glyph::PanelLeftClose, "action.hideLanguages")
+            };
+            div().occlude().child(
+                Button::new("toggle-languages")
+                    .ghost()
+                    .small()
+                    .icon(icon)
+                    .tooltip(self.t(key))
+                    .accessibility_label(self.t(key))
+                    .usable(!dialog_open)
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.sidebar.toggle();
+                        cx.notify();
+                    })),
+            )
+        });
+        // In either compact or manually collapsed mode, keep language switching available.
         let picker = (self.layout.sidebar.is_none() && self.checkout.is_some())
             .then(|| self.language_picker(cx));
         TitleBar::new()
@@ -355,6 +390,7 @@ impl Editor {
                     .gap_3()
                     // No app name or logo: the window list and the dock already say which
                     // app this is, so the bar only carries where you are.
+                    .children(toggle)
                     .when_some(project, |row, name| {
                         row.child(
                             div().occlude().child(
@@ -542,7 +578,9 @@ impl Render for Editor {
         let frame = window_paddings(window);
         let width = f32::from(viewport.width - frame.left - frame.right);
         let height = f32::from(viewport.height - frame.top - frame.bottom);
-        self.layout = Layout::new(width, height);
+        self.layout = self
+            .sidebar
+            .layout(width, height, self.projects.sidebar_width, window, cx);
         let dialog_open = window.has_active_dialog(cx);
         self.content(radii, dialog_open, cx)
     }
@@ -646,9 +684,13 @@ impl Editor {
                             .min_h_0()
                             .flex_1()
                             .when_some(self.layout.sidebar, |row, width| {
-                                row.child(self.languages(radii.bottom_left, width, cx))
+                                row.child(self.sidebar_panel(radii.bottom_left, width, cx))
                             })
-                            .child(self.workspace(cx)),
+                            .child(self.workspace(cx))
+                            .when(
+                                self.layout.sidebar.is_some() && !self.sidebar.moving(),
+                                |row| row.child(self.sidebar_handle(cx)),
+                            ),
                     )
                 },
                 |root| root.child(self.library(cx)),
@@ -701,6 +743,18 @@ mod tests {
             assert_eq!(layout.column(true), 560.);
             assert!(layout.margin(false) > 100.);
         }
+    }
+
+    #[test]
+    fn hiding_languages_gives_the_width_to_the_translation() {
+        let normal = Layout::new(1060., 730.);
+        let hidden = Layout::with_sidebar(1060., 730., None, 0.);
+        assert!(hidden.sidebar.is_none());
+        assert!(hidden.column(hidden.state_column()) > normal.column(normal.state_column()));
+        assert_eq!(
+            Layout::with_sidebar(780., 480., None, 0.),
+            Layout::new(780., 480.)
+        );
     }
 
     #[test]

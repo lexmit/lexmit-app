@@ -715,9 +715,20 @@ impl Editor {
                 Some(&saved.checkout) == self.checkout.as_ref() && saved.locale == self.locale
             })
             .collect();
-        let compact = self.layout.sidebar.is_none();
+        let reveal = self.layout.record_reveal;
         let height = if self.layout.short() { 34. } else { 38. };
-        let record = (compact && !self.locale.is_empty()).then(|| self.record_button(true, cx));
+        // Keep existing save feedback stationary. When Record is the entire bar,
+        // reveal it from the bottom at the same pace as the sidebar slides away.
+        let has_status = !here.is_empty() || self.recorded || self.busy == Some(Busy::Recording);
+        let record = (reveal > 0. && !self.locale.is_empty()).then(|| {
+            div()
+                .flex_shrink_0()
+                .opacity(reveal)
+                .when(has_status && reveal < 1., |slot| {
+                    slot.overflow_hidden().max_w(px(300. * reveal))
+                })
+                .child(self.record_button(true, cx))
+        });
         let bar = div()
             .flex()
             .flex_shrink_0()
@@ -730,7 +741,18 @@ impl Editor {
             .bg(rgb(PANEL))
             .text_size(px(13.));
         let recordable = record.is_some();
-        let finish = |bar: Div| bar.children(record);
+        let finish = |bar: Div| {
+            let bar = bar.children(record);
+            if has_status || reveal == 1. {
+                bar
+            } else {
+                div()
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .h(px(height * reveal))
+                    .child(bar)
+            }
+        };
         if self.busy == Some(Busy::Recording) {
             return Some(finish(
                 bar.child(self.t("status.recording")).child(div().flex_1()),
@@ -777,11 +799,12 @@ impl Editor {
             .child(div().flex_shrink_0().text_color(rgb(MUTED)).child(status))
             .child(one_line().text_color(rgb(INK)).child(describe(last)))
             // The key gives way to Record when the sidebar is folded; the history has it.
-            .when(!compact, |bar| {
+            .when(reveal < 1., |bar| {
                 bar.child(
                     mono()
                         .flex_shrink_0()
-                        .max_w(px(260.))
+                        .max_w(px(260. * (1. - reveal)))
+                        .opacity(1. - reveal)
                         .child(last.key.clone()),
                 )
             })

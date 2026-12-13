@@ -154,26 +154,32 @@ impl Editor {
         } else {
             "action.record"
         });
-        Button::new("record-translations")
-            .outline()
-            .when(!compact, |b| b.label(action.clone()))
-            .when(compact, |b| {
-                b.small()
-                    .tooltip(self.record_status())
-                    .accessibility_label(format!("{action} · {}", self.record_status()))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(action.clone())
-                            .when(waiting > 0, |row| {
-                                row.child(mono().text_color(rgb(INK)).child(waiting.to_string()))
-                            }),
-                    )
-            })
-            .usable(waiting > 0 && self.busy.is_none())
-            .on_click(cx.listener(|view, _, window, cx| view.record_language(window, cx)))
+        Button::new(if compact {
+            "record-translations-bar"
+        } else {
+            "record-translations"
+        })
+        // Both locations paint during the handoff, but only one is a tab stop.
+        .tab_stop(compact == (self.layout.record_reveal >= 0.5))
+        .outline()
+        .when(!compact, |b| b.label(action.clone()))
+        .when(compact, |b| {
+            b.small()
+                .tooltip(self.record_status())
+                .accessibility_label(format!("{action} · {}", self.record_status()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(action.clone())
+                        .when(waiting > 0, |row| {
+                            row.child(mono().text_color(rgb(INK)).child(waiting.to_string()))
+                        }),
+                )
+        })
+        .usable(waiting > 0 && self.busy.is_none())
+        .on_click(cx.listener(|view, _, window, cx| view.record_language(window, cx)))
     }
 
     /// `corner` rounds the panel where it meets the window's bottom-left corner.
@@ -254,6 +260,7 @@ impl Editor {
                         .p_3()
                         .border_t_1()
                         .border_color(rgb(LINE))
+                        .opacity(1. - self.layout.record_reveal)
                         .child(label(self.record_status()))
                         .child(self.record_button(false, cx)),
                 )
