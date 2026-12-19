@@ -35,6 +35,7 @@ sh scripts/windows/check-decoy.sh
 # Always rebuild, so the tests never run against a sidecar from older build inputs.
 step 'Sidecar'
 sh sidecar/build.sh
+bun sidecar/smoke.mts
 
 step 'Clippy'
 cargo clippy --locked --workspace --all-targets -- -D warnings

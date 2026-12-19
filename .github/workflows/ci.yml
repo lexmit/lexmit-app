@@ -123,10 +123,12 @@ jobs:
           bun-version-file: package.json
       - name: Build the sidecar from the verified Lexmit archives
         run: sh sidecar/build.sh
+      - name: Check sidecar size and engine startup
+        run: bun sidecar/smoke.mts
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
 
-  # Experimental: CI passed does not wait for this job. It builds and lints but runs no tests,
+  # Experimental: CI passed does not wait for this job. It runs a sidecar smoke test but skips Rust tests,
   # because a development build does not yet find the sidecar and Git under their Windows names.
   windows:
     name: Native build / Windows x64 (experimental)
@@ -152,6 +154,8 @@ jobs:
           bun-version-file: package.json
       - name: Build the sidecar from the verified Lexmit archives
         run: sh sidecar/build.sh --windows sidecar/bin/lexmit-sidecar.exe
+      - name: Check sidecar size and engine startup
+        run: bun sidecar/smoke.mts
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo build --locked -p lexmit-app
 
