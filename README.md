@@ -11,7 +11,7 @@ sh sidecar/build.sh
 cargo run --locked -p lexmit-app
 ```
 
-The script verifies the published npm archives against `sidecar/engines.json`, compiles every supported engine into one sidecar, and copies the build host's Git executable alongside it for local operations. It also copies the verified 0.5.0 runtime for the catalog build. To use downloaded archives, pass their paths in manifest order (0.3.0, 0.4.0, then 0.5.0). Cargo gets GPUI from the locked crates.io dependencies.
+The script verifies the published npm archives against `sidecar/engines.json`, compiles every supported engine into one sidecar, and copies the build host's Git executable alongside it for local operations. It also copies the verified 0.5.0 runtime for the catalog build. To use downloaded archives, pass their paths in manifest order (0.3.0, 0.4.0, then 0.5.0). Native Linux and Windows builds use Bun’s ahead-of-time compiler and trim unused runtime APIs. The Linux-to-Windows cross-build uses Bun’s JIT runtime. Cargo gets GPUI from the locked crates.io dependencies.
 
 The project library opens on launch and shows which languages still have missing translations or reviews. Click a row to open it. Choose **Add project...** › **From a link...** and paste a public project's HTTPS link to download it with its full history. The app also accepts GitHub links copied from a file or branch page and links that start with `github.com/`. A link to a project already in your library opens that project. **Remove from library** keeps downloaded files and translation work on disk. Adding the link again reuses that download. Each language has its own working copy under the app's data folder.
 
