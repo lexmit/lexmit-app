@@ -5,7 +5,7 @@
 # under target/ (git-ignored):
 # - Rust 1.100.1 with the x86_64-pc-windows-gnu target, through rustup in an isolated home;
 # - MinGW-w64 to link, from Arch Linux's signed packages (so this script needs pacman);
-# - the npm Lexmit archives listed in sidecar/engines.json, compiled with Bun 1.4.5;
+# - the npm Lexmit archives listed in sidecar/engines.json, compiled with Bun 1.5.0;
 # - MinGit 2.56.1.2 (Git for Windows 2.56.1.windows.2).
 #
 # GPUI's Windows backend normally needs fxc.exe at build time. vendor/gpui-pre-windows is
@@ -23,8 +23,8 @@ rust=1.100.1
 mingit_url=https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip
 mingit_sha256=e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28
 case "$(bun --version)" in
-  1.4.5) ;;
-  *) echo "Building the package requires Bun 1.4.5." >&2; exit 1 ;;
+  1.5.0) ;;
+  *) echo "Building the package requires Bun 1.5.0." >&2; exit 1 ;;
 esac
 
 # Rust for Windows, without touching the system toolchain or ~/.cargo/bin.

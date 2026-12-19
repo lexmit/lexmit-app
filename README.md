@@ -4,7 +4,7 @@ A desktop editor for translators working on projects pinned to Lexmit 0.3.0, 0.4
 
 ## Run the prototype
 
-Use Rust and Cargo, Bun 1.4.5, Git, OpenSSL, curl, tar, and a Linux desktop with X11 or XWayland and a Vulkan-capable driver. The build has been tested on Arch Linux. Keep the build directory and sidecar together in this checkout.
+Use Rust and Cargo, Bun 1.5.0, Git, OpenSSL, curl, tar, and a Linux desktop with X11 or XWayland and a Vulkan-capable driver. The build has been tested on Arch Linux. Keep the build directory and sidecar together in this checkout.
 
 ```sh
 sh sidecar/build.sh

@@ -17,7 +17,7 @@ changes and open a pull request. To translate the app, see the
 ## Requirements
 
 - Rust 1.100.1. `rust-toolchain.toml` selects it when you use rustup.
-- Bun 1.4.5, which builds the sidecar and the interface catalog and runs the repository
+- Bun 1.5.0, which builds the sidecar and the interface catalog and runs the repository
   scripts, written in TypeScript.
 - Node.js 22 or later, which runs the Lexmit command line.
 - Git, curl, tar and OpenSSL.

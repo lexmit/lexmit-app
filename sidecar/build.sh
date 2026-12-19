@@ -9,8 +9,8 @@ if [ "${1-}" = "--windows" ]; then
     shift 2
 fi
 case "$(bun --version)" in
-  1.4.5) ;;
-  *) echo "Building the prototype requires Bun 1.4.5." >&2; exit 1 ;;
+  1.5.0) ;;
+  *) echo "Building the prototype requires Bun 1.5.0." >&2; exit 1 ;;
 esac
 
 tmp=$(mktemp -d "$root/sidecar/.build.XXXXXX")

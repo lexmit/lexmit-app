@@ -1,7 +1,7 @@
 {
     "name": "lexmit-app",
     "private": true,
-    "packageManager": "bun@1.4.5",
+    "packageManager": "bun@1.5.0",
     "scripts": {
         "postinstall": "bun scripts/install-hooks.mts",
         "checks": "sh scripts/checks.sh",
@@ -13,6 +13,6 @@
     },
     "devDependencies": {
         "@lexmit/lexmit": "0.5.0",
-        "@types/bun": "1.4.5"
+        "@types/bun": "1.5.0"
     }
 }
