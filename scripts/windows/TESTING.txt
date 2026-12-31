@@ -6,8 +6,9 @@ answers two questions: does the UI toolkit (GPUI) work well enough on Windows, a
 translator get a project, translate it and record the work without any other tools? Please
 try the checks below and write down what happens, especially anything that looks wrong.
 
-The app sends nothing anywhere. It only goes online to download a project when you paste a
-link. Everything it writes stays on this computer (see "Undo your changes").
+Translations stay on this computer. The app goes online to download projects and, if you
+sign in, to retrieve your public GitHub profile and renew the session. Keep sign-in codes
+out of screenshots and reports.
 
 Needs: Windows 10 (version 1809 or later) or Windows 11, 64-bit, and about 600 MB of disk.
 
@@ -30,6 +31,18 @@ Setup
 
    and press Enter. It downloads about 55 MB, then opens Modrex. This is the first thing to
    check on Windows: if it fails, copy the message and the console text.
+
+
+Optional GitHub sign-in
+-----------------------
+
+- Choose the GitHub icon and sign in through your browser. Check that your username
+  and photo appear. Close the app, reopen it and check the account again.
+- Select your avatar, then press Enter on your username. Check that the default browser
+  opens your GitHub profile. Clicking the photo in the dialog should do the same.
+- Open Translator credit. Check that "Use GitHub details" fills in the username and
+  noreply address only when you choose it. Cancel to keep the previous credit details.
+- Sign out and restart. The app should stay signed out and keep your translations.
 
 
 Basic check (5 minutes)

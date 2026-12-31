@@ -5,6 +5,8 @@ use gpui_kit::component::{
     menu::{DropdownMenu, PopupMenuItem},
 };
 
+mod account;
+pub(crate) use account::Account;
 mod author;
 mod grid;
 mod languages;
@@ -420,18 +422,28 @@ impl Editor {
                     .children(picker.map(|picker| div().occlude().flex_shrink_0().child(picker))),
             )
             .child(
-                div().occlude().flex().gap_1().pr_2().child(settings).child(
-                    Button::new("translator-credit")
-                        .ghost()
-                        .small()
-                        .icon(Glyph::Pencil)
-                        .usable(self.busy.is_none())
-                        .accessibility_label(self.t("author.title"))
-                        .tooltip(self.t("author.title"))
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.ask_author(None, window, cx)),
-                        ),
-                ),
+                div()
+                    .occlude()
+                    .flex()
+                    .gap_1()
+                    .pr_2()
+                    .flex_shrink_0()
+                    .child(settings)
+                    .child(self.github_button(dialog_open, cx))
+                    .child(
+                        Button::new("translator-credit")
+                            .ghost()
+                            .small()
+                            .icon(Glyph::Pencil)
+                            .usable(self.busy.is_none())
+                            .accessibility_label(self.t("author.title"))
+                            .tooltip(self.t("author.title"))
+                            .on_click(
+                                cx.listener(|view, _, window, cx| {
+                                    view.ask_author(None, window, cx)
+                                }),
+                            ),
+                    ),
             )
     }
 

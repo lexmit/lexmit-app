@@ -35,6 +35,16 @@ A language opens on its list from the top, with no row open. Click a row to open
 
 Downloaded projects and **Keep my folder as it is** give each language a separate working copy under the app's data folder, sharing the project's existing Git history. **Use my folder directly** records on the branch you already have checked out. Only the selected language's file is included. Recording runs Lexmit's staged check and stays on this device. Submission is still a separate step.
 
+## Optional GitHub sign-in
+
+Choose the GitHub icon in the title bar, then **Sign in with GitHub**. Enter the code at [github.com/login/device](https://github.com/login/device) in your browser. Lexmit reads your public profile and requests session renewal. You can translate and record work offline.
+
+After signing in, select your avatar in the title bar, then select your username to open your GitHub profile in the browser.
+
+To use your account for future translations, choose **Translator credit** → **Use GitHub details**. Check the username and suggested GitHub noreply address before saving. If your account uses an older address, you can edit it to match [your GitHub email settings](https://github.com/settings/emails).
+
+The app stores the session in your system credential manager and reconnects on launch. On Linux, sign-in requires a working Secret Service. **Sign out** removes the local session and keeps your work and saved credit details. To revoke access on GitHub, visit [Authorized OAuth Apps](https://github.com/settings/applications).
+
 ## Translate the app
 
 The interface language is independent of the project language being edited, and is chosen from the menu at the end of the title bar. The interface strings live in `locales/`, and a language appears in the menu once it has at least one translation.
@@ -46,8 +56,8 @@ The interface language is independent of the project language being edited, and 
 <!-- prettier-ignore -->
 | Language | Translation | Contributors |
 | --- | --- | --- |
-| [English (en)](locales/en.json) | <img src="assets/i18n/status/en.svg" alt="English source: 151 valid strings."> Complete | - |
-| [Русский (ru)](locales/ru.json) | <img src="assets/i18n/status/ru.svg" alt="Русский (ru): 151 accepted, 0 review, 0 missing; Complete."> Complete | [ShulhaOleh](https://github.com/ShulhaOleh) |
+| [English (en)](locales/en.json) | <img src="assets/i18n/status/en.svg" alt="English source: 170 valid strings."> Complete | - |
+| [Русский (ru)](locales/ru.json) | <img src="assets/i18n/status/ru.svg" alt="Русский (ru): 170 accepted, 0 review, 0 missing; Complete."> Complete | [ShulhaOleh](https://github.com/ShulhaOleh) |
 
 <div class="i18n-status-legend"><img src="assets/i18n/status/legend/accepted.svg" alt=""> Accepted <img src="assets/i18n/status/legend/review.svg" alt=""> Review <img src="assets/i18n/status/legend/missing.svg" alt=""> Missing</div>
 

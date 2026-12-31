@@ -23,6 +23,7 @@ type Client = Arc<Mutex<SidecarClient>>;
 mod checkouts;
 mod contributions;
 mod downloads;
+mod github;
 mod projects;
 mod search;
 use checkouts::FolderUse;
@@ -101,6 +102,7 @@ gpui_kit::assets::icon_assets!(
     ExtraIcons,
     [
         BookOpenText,
+        Github,
         Languages,
         Link,
         PanelLeftClose,
@@ -441,6 +443,8 @@ struct Editor {
     checkout: Option<PathBuf>,
     projects: Projects,
     contributions: Contributions,
+    github: view::Account,
+    github_task: Option<Task<()>>,
     locale_ids: Vec<String>,
     project_generation: u64,
     search: Option<search::SearchField>,
@@ -490,6 +494,8 @@ impl Editor {
             checkout: None,
             projects: Projects::load(),
             contributions: Contributions::load(),
+            github: view::Account::SignedOut,
+            github_task: None,
             locale_ids: Vec::new(),
             project_generation: 0,
             search: None,
@@ -2035,6 +2041,9 @@ fn main() {
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let editor = cx.new(|cx| Editor::new(window, cx));
                 editor.update(cx, |view, cx| {
+                    if github::remembered() {
+                        view.github_job(github::Job::Restore, window, cx);
+                    }
                     if let Some(path) = project {
                         view.initial_locale = locale;
                         view.open_path(path, None, window, cx);

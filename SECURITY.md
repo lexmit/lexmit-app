@@ -23,6 +23,10 @@ especially welcome.
   the project pins, and refuses a linked `lexmit.config.json`.
 - **Local folders.** A folder you open with **Use my folder directly** is trusted, including
   its Git configuration. **Keep my folder as it is** works in a separate copy instead.
+- **GitHub sign-in.** The app requests only session renewal and reads the public profile.
+  Access and refresh tokens belong in the OS credential store. Git, project files and the
+  translation sidecar must never receive them. Avatar downloads use a separate request
+  without credentials.
 - **The sidecar.** The app runs one sidecar executable built from npm releases of Lexmit,
   verified against the SHA-512 digests in `sidecar/engines.json`. It starts the sidecar and Git
   with a reduced environment.

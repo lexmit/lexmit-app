@@ -12,3 +12,8 @@ serde_json = "1"
 lexmit-protocol = { path = "../lexmit-protocol" }
 lexmit-session = { path = "../lexmit-session" }
 tempfile = "3"
+keyring = "4.2"
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+keyring-core = "1"
