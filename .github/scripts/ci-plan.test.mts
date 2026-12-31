@@ -116,8 +116,8 @@ describe('planForPaths', () => {
     test.each<[string, Job[]]>([
         ['Cargo.lock', ['static', 'native']],
         ['Cargo.toml', ['static', 'native']],
-        ['package.json', ['translations', 'static']],
-        ['bun.lock', ['translations', 'static']],
+        ['package.json', ['translations', 'static', 'native']],
+        ['bun.lock', ['translations', 'static', 'native']],
     ])('dependency review only runs before merge: %s', (path, pushedJobs) => {
         expect(planForPaths([path], 'pull_request').jobs).toEqual([...pushedJobs, 'dependency-review'])
         expect(planForPaths([path], 'push').jobs).toEqual(pushedJobs)

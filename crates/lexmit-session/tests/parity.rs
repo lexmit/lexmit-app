@@ -61,7 +61,11 @@ fn required(name: &str) -> PathBuf {
 fn bin(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../sidecar/bin")
-        .join(name)
+        .join(match name {
+            "git" if cfg!(windows) => "git/cmd/git.exe",
+            "lexmit-sidecar" if cfg!(windows) => "lexmit-sidecar.exe",
+            _ => name,
+        })
 }
 
 fn node() -> PathBuf {
@@ -69,7 +73,7 @@ fn node() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| {
             env::split_paths(&env::var_os("PATH")?)
-                .map(|dir| dir.join("node"))
+                .map(|dir| dir.join(if cfg!(windows) { "node.exe" } else { "node" }))
                 .find(|path| path.is_absolute() && path.is_file())
         })
         .expect("Node on PATH, or LEXMIT_PARITY_NODE")

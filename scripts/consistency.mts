@@ -415,19 +415,13 @@ const firstMatch = (text: string, pattern: RegExp): string | undefined =>
         .map(line => pattern.exec(line)?.[1])
         .find(value => value !== undefined)
 
-export function checkToolchains(pkg: JsonObject, buildScript: string, toolchain: string, windowsScript: string): string[] {
+export function checkToolchains(pkg: JsonObject, toolchain: string, windowsScript: string): string[] {
     const errors: string[] = []
     const packageManager = pkg['packageManager']
     const bunVersion = /^bun@(\S+)$/.exec(typeof packageManager === 'string' ? packageManager : '')?.[1]
-    const scripts: [string, string][] = [
-        ['sidecar/build.sh', buildScript],
-        ['scripts/package-windows.sh', windowsScript],
-    ]
-    for (const [name, script] of scripts) {
-        const required = firstMatch(script, /^[ \t]*([0-9.]+)\) ;;$/)
-        if (bunVersion === undefined || required !== bunVersion) {
-            errors.push(`package.json packageManager and ${name} must require the same Bun version`)
-        }
+    const required = firstMatch(windowsScript, /^[ \t]*([0-9.]+)\) ;;$/)
+    if (bunVersion === undefined || required !== bunVersion) {
+        errors.push('package.json packageManager and scripts/package-windows.sh must require the same Bun version')
     }
     // Type definitions for another Bun would describe APIs the scripts don't run on.
     const devDependencies = pkg['devDependencies']
@@ -459,7 +453,6 @@ export function check(root: string = ROOT): Engine {
     errors.push(
         ...checkToolchains(
             pkg,
-            readText(root, 'sidecar/build.sh'),
             readText(root, 'rust-toolchain.toml'),
             readText(root, 'scripts/package-windows.sh')
         )

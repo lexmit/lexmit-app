@@ -14,7 +14,7 @@ fi
 step 'Repository scripts'
 bun check
 bun test ./scripts ./.github/scripts
-for script in sidecar/build.sh scripts/*.sh scripts/windows/*.sh .githooks/pre-commit .githooks/commit-msg; do sh -n "$script"; done
+for script in scripts/*.sh scripts/windows/*.sh .githooks/pre-commit .githooks/commit-msg; do sh -n "$script"; done
 
 step 'Pinned versions'
 bun scripts/consistency.mts
@@ -32,9 +32,8 @@ cargo fmt --all --check
 step 'Windows test decoy'
 sh scripts/windows/check-decoy.sh
 
-# Always rebuild, so the tests never run against a sidecar from older build inputs.
 step 'Sidecar'
-sh sidecar/build.sh
+bun sidecar/build.mts
 bun sidecar/smoke.mts
 
 step 'Clippy'

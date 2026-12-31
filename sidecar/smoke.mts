@@ -1,10 +1,18 @@
-// Check that the native executable stays small and that every bundled engine starts.
+// Check the native Git installation, sidecar size and startup of every bundled engine.
 import { spawnSync } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import manifest from './engines.json' with { type: 'json' }
 
-const executable = join(import.meta.dir, 'bin', process.platform === 'win32' ? 'lexmit-sidecar.exe' : 'lexmit-sidecar')
+const bin = join(import.meta.dir, 'bin')
+const git = join(bin, process.platform === 'win32' ? 'git/cmd/git.exe' : 'git')
+const version = spawnSync(git, ['--version'], { encoding: 'utf8', timeout: 10000 })
+if (version.error) throw version.error
+if (version.status !== 0 || !version.stdout.startsWith('git version ')) {
+    throw new Error(`Bundled Git failed to start: ${version.stderr}`)
+}
+
+const executable = join(bin, process.platform === 'win32' ? 'lexmit-sidecar.exe' : 'lexmit-sidecar')
 const size = (await stat(executable)).size / (1024 * 1024)
 console.log(`Sidecar size: ${size.toFixed(1)} MiB`)
 // Leave room for platform differences and runtime growth while catching an untrimmed JIT build.

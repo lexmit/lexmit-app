@@ -1,6 +1,6 @@
 // Builds the interface catalogs the desktop app embeds: crates/desktop/build.rs runs
 // `bun scripts/catalogs.mts <out>/catalogs.json`. Values are resolved by the catalog engine's
-// runtime, the verified copy sidecar/build.sh puts in sidecar/package/dist.
+// runtime, the verified copy sidecar/build.mts puts in sidecar/package/dist.
 
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

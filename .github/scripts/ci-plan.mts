@@ -90,8 +90,8 @@ export function planForPaths(paths: string[] | null, event: string, base = '', r
             // The build embeds every locale in the interface catalog.
             add('translations', 'native')
         } else if (JS_DEPENDENCIES.has(path)) {
-            // package.json pins the app's own Lexmit, which the consistency check compares.
-            add('translations', 'static', 'dependency-review')
+            // Native builds run bun install, including the sidecar postinstall script.
+            add('translations', 'static', 'native', 'dependency-review')
         } else if (RUST_DEPENDENCIES.has(basename(path))) {
             // Includes each crate's manifest: adding an already locked dependency changes no lockfile.
             add('static', 'native', 'dependency-review')

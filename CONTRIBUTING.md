@@ -33,12 +33,13 @@ been tried.
 git clone https://github.com/lexmit/lexmit-app.git
 cd lexmit-app
 bun install
-sh sidecar/build.sh
-cargo run --locked -p lexmit-app
+cargo run
 ```
 
 `bun install` installs the Lexmit version the app's own translations use and Bun's type
-definitions, and sets up two Git hooks. When Bun resolves dependencies, it skips npm versions
+definitions. It sets up two Git hooks, builds the sidecar and prepares Git and the catalog runtime.
+Windows uses the same verified MinGit as the test package. No shell script is needed for setup.
+When Bun resolves dependencies, it skips npm versions
 less than seven days old, as `bunfig.toml` sets. Lexmit is exempt, because each release is
 reviewed and bundled by hand (see [Pinned versions](#pinned-versions)).
 
@@ -70,8 +71,9 @@ bun run i18n:check
 bun run i18n:verify
 ```
 
-The tests run the real sidecar against temporary Git repositories, so build the sidecar first
-and rebuild it after changing `sidecar/`. They need no display.
+The tests run the real sidecar against temporary Git repositories. They need no display.
+After changing `sidecar/`, run `bun install` again before running individual tests.
+`bun run checks` also rebuilds the sidecar if its inputs or outputs changed.
 
 ### Pinned versions
 
@@ -86,7 +88,7 @@ Several files name the same versions, and `scripts/consistency.mts` checks that 
   with a `# vX.Y.Z` comment. The commit must be the one listed for that release in
   `LEXMIT_RELEASE_COMMITS` in `scripts/consistency.mts`, because the bot runs it with write
   access.
-- `package.json`, `sidecar/build.sh` and `scripts/package-windows.sh` require the same Bun, and
+- The sidecar reads the Bun pin from `package.json`. The Windows package script requires the same Bun, and
   `rust-toolchain.toml` and `scripts/package-windows.sh` the same Rust. `@types/bun` in
   `package.json` matches that Bun, so the type check describes the Bun the scripts run on.
 - The README has one translation status block. The paths in `lexmit.config.json` follow
@@ -99,7 +101,7 @@ publishes, check the commit its tag points to on GitHub and add it to `LEXMIT_RE
 rebuild the sidecar, and run the tests for every engine. Then move the `package.json` pin and the
 translation bot's workflow pin to that release. Dependabot leaves Lexmit and Bun alone, because
 both are part of the sidecar and only change together with it. To move Bun, update
-`packageManager` and `@types/bun` together with the two build scripts.
+`packageManager` and `@types/bun` together with `scripts/package-windows.sh`.
 
 ### Dependencies
 
@@ -120,8 +122,8 @@ job. Weekly and manual runs do too.
 CI picks its jobs with `.github/scripts/ci-plan.mts`. `bun test ./.github/scripts` runs its
 tests, and `bun run checks` includes them.
 
-- Rust, sidecar and locale changes build the sidecar and run Clippy and the tests on Linux.
-- The same changes build and lint on Windows. That job is experimental and does not decide
+- Rust, sidecar, locale and dependency changes build the sidecar and run Clippy and the tests on Linux.
+- The same changes build, lint and run tests on Windows. That job is experimental and does not decide
   **CI passed**.
 - Locale, README and Lexmit config changes run Lexmit's full-history checks.
 - Release-note entries run the changelog check.

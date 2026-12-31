@@ -1,4 +1,4 @@
-// Called by sidecar/build.sh: `bun sidecar/prepare.mts <work folder> [archives...]`. Downloads or
+// Called by sidecar/build.mts: `bun sidecar/prepare.mts <work folder> [archives...]`. Downloads or
 // copies every supported Lexmit archive, checks it against engines.json, unpacks it, and writes
 // main.mjs, the entry that bun build compiles into one sidecar.
 

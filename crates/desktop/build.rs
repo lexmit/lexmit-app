@@ -11,7 +11,7 @@ fn main() -> io::Result<()> {
     }
     if !root.join("sidecar/package/dist/runtime.mjs").is_file() {
         return Err(io::Error::other(
-            "Run sh sidecar/build.sh from the workspace first.",
+            "Run bun install from the workspace first.",
         ));
     }
     let dest = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("catalogs.json");

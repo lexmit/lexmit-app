@@ -136,30 +136,22 @@ struct Tools {
 }
 
 fn tools() -> Tools {
-    let packaged = std::env::current_exe()
+    let dir = std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.join("sidecar")))
-        .map(|dir| Tools {
-            sidecar: dir.join(if cfg!(windows) {
-                "lexmit-sidecar.exe"
-            } else {
-                "lexmit-sidecar"
-            }),
-            git: if cfg!(windows) {
-                dir.join("git/cmd/git.exe")
-            } else {
-                dir.join("git")
-            },
-        });
-    match packaged {
-        Some(tools) if tools.sidecar.parent().is_some_and(Path::is_dir) => tools,
-        _ => {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin");
-            Tools {
-                sidecar: dir.join("lexmit-sidecar"),
-                git: dir.join("git"),
-            }
-        }
+        .filter(|dir| dir.is_dir())
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin"));
+    Tools {
+        sidecar: dir.join(if cfg!(windows) {
+            "lexmit-sidecar.exe"
+        } else {
+            "lexmit-sidecar"
+        }),
+        git: dir.join(if cfg!(windows) {
+            "git/cmd/git.exe"
+        } else {
+            "git"
+        }),
     }
 }
 

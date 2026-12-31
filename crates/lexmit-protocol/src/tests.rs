@@ -432,7 +432,7 @@ fn shipped_sidecar_lists_validates_saves_and_recovers() {
     let repo = Repo::new();
     repo.commit();
     let mut client = SidecarClient::new(repo.open().unwrap(), &repo.sidecar())
-        .expect("build sidecar with sh sidecar/build.sh");
+        .expect("build sidecar with bun install");
     let listed = client.list("de").unwrap();
     assert_eq!(listed.entries.len(), 2);
     assert_eq!(listed.entries[0].keys, ["title"]);
@@ -599,7 +599,7 @@ fn shipped_sidecar_reviews_a_translation_whose_english_changed() {
     );
     repo.commit();
     let mut client = SidecarClient::new(repo.open().unwrap(), &repo.sidecar())
-        .expect("build sidecar with sh sidecar/build.sh");
+        .expect("build sidecar with bun install");
 
     let listed = client.review_list("de").unwrap();
     let keys: Vec<_> = listed.entries.iter().map(|e| e.key.as_str()).collect();

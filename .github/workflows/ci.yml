@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun run i18n:check
       - run: bun run i18n:verify
 
@@ -84,7 +84,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Type check
         run: bun check
       - name: Repository script tests
@@ -92,7 +92,7 @@ jobs:
       - name: Pinned versions agree
         run: bun scripts/consistency.mts
       - name: Shell syntax
-        run: for script in sidecar/build.sh scripts/*.sh scripts/windows/*.sh .githooks/pre-commit .githooks/commit-msg; do sh -n "$script"; done
+        run: for script in scripts/*.sh scripts/windows/*.sh .githooks/pre-commit .githooks/commit-msg; do sh -n "$script"; done
       - run: rustup install --no-self-update
       - run: cargo fmt --all --check
       - name: Windows test decoy
@@ -121,24 +121,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - name: Build the sidecar from the verified Lexmit archives
-        run: sh sidecar/build.sh
+      - run: bun install --frozen-lockfile
       - name: Check sidecar size and engine startup
         run: bun sidecar/smoke.mts
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
 
-  # Experimental: CI passed does not wait for this job. It runs a sidecar smoke test but skips Rust tests,
-  # because a development build does not yet find the sidecar and Git under their Windows names.
+  # Experimental: CI passed does not wait for this job.
   windows:
     name: Native build / Windows x64 (experimental)
     needs: plan
     if: fromJSON(needs.plan.outputs.plan).windows
     runs-on: windows-2025
     continue-on-error: true
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,12 +147,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - name: Build the sidecar from the verified Lexmit archives
-        run: sh sidecar/build.sh --windows sidecar/bin/lexmit-sidecar.exe
+      - run: bun install --frozen-lockfile
       - name: Check sidecar size and engine startup
         run: bun sidecar/smoke.mts
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo build --locked -p lexmit-app
+      - run: cargo test --locked --workspace
 
   dependency-review:
     name: Dependency Review

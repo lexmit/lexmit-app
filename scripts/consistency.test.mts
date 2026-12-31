@@ -228,19 +228,19 @@ describe('checkToolchains', () => {
     const windows = `rust=1.100.1\n${build}`
 
     test('Bun and Rust versions must match', () => {
-        expect(checkToolchains(pkg, build, toolchain, windows)).toEqual([])
+        expect(checkToolchains(pkg, toolchain, windows)).toEqual([])
         const newerBun = { packageManager: 'bun@1.4.6', devDependencies: types }
-        expect(checkToolchains(newerBun, build, toolchain, windows)[0]).toContain('Bun')
-        expect(checkToolchains(pkg, build, toolchain, `rust=1.99.0\n${build}`)[0]).toContain('Rust')
+        expect(checkToolchains(newerBun, toolchain, windows)[0]).toContain('Bun')
+        expect(checkToolchains(pkg, toolchain, `rust=1.99.0\n${build}`)[0]).toContain('Rust')
         const otherBun = windows.replace('1.4.5)', '1.4.4)')
-        expect(checkToolchains(pkg, build, toolchain, otherBun)[0]).toContain('package-windows.sh')
-        expect(checkToolchains({ packageManager: 5, devDependencies: types }, build, toolchain, windows)[0]).toContain('Bun')
+        expect(checkToolchains(pkg, toolchain, otherBun)[0]).toContain('package-windows.sh')
+        expect(checkToolchains({ packageManager: 5, devDependencies: types }, toolchain, windows)[0]).toContain('Bun')
     })
 
     test.each<Json>([{}, { '@types/bun': '1.4.4' }, { '@types/bun': '^1.4.5' }])(
         '@types/bun must match the Bun version: %p',
         devDependencies => {
-            const errors = checkToolchains({ packageManager: 'bun@1.4.5', devDependencies }, build, toolchain, windows)
+            const errors = checkToolchains({ packageManager: 'bun@1.4.5', devDependencies }, toolchain, windows)
             expect(errors).toEqual([expect.stringContaining('@types/bun')])
         }
     )
@@ -364,7 +364,6 @@ describe('check', () => {
         for (const path of [
             'package.json',
             'sidecar/engines.json',
-            'sidecar/build.sh',
             'rust-toolchain.toml',
             'scripts/package-windows.sh',
             '.github/workflows/translation-status.yml',
@@ -401,7 +400,7 @@ describe('check', () => {
 
     test('a missing README is reported, not thrown as a crash', () => {
         root = mkdtempSync(join(tmpdir(), 'lexmit-app-consistency-'))
-        for (const path of ['package.json', 'sidecar/engines.json', 'sidecar/build.sh', 'rust-toolchain.toml',
+        for (const path of ['package.json', 'sidecar/engines.json', 'rust-toolchain.toml',
             'scripts/package-windows.sh', '.github/workflows/translation-status.yml', 'lexmit.config.json',
             '.gitignore']) {
             mkdirSync(dirname(join(root, path)), { recursive: true })

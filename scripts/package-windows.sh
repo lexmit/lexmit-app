@@ -20,8 +20,6 @@ out=$root/target/lexmit-app-windows-x64.zip
 target=x86_64-pc-windows-gnu
 rust=1.100.1
 
-mingit_url=https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip
-mingit_sha256=e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28
 case "$(bun --version)" in
   1.5.0) ;;
   *) echo "Building the package requires Bun 1.5.0." >&2; exit 1 ;;
@@ -62,16 +60,11 @@ export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
 export CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++
 export AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar
 rm -rf "$work"
-mkdir -p "$work/package/sidecar" "$work/package/tests" "$work/build"
+mkdir -p "$work/package/sidecar" "$work/package/tests"
 
 # The shared builder also prepares the catalog runtime needed by Cargo.
-sh sidecar/build.sh --windows "$work/package/sidecar/lexmit-sidecar.exe"
+bun sidecar/build.mts --windows "$work/package/sidecar/lexmit-sidecar.exe"
 "$toolchain/bin/cargo" build --locked --release --target "$target" -p lexmit-app
-
-curl -sSfL -o "$work/build/MinGit.zip" "$mingit_url"
-echo "$mingit_sha256  $work/build/MinGit.zip" | sha256sum -c --quiet
-mkdir -p "$work/package/sidecar/git"
-bsdtar -xf "$work/build/MinGit.zip" -C "$work/package/sidecar/git"
 
 # A single file outside the workspace, so rustc builds it directly.
 "$toolchain/bin/rustc" --edition 2024 --target "$target" -C opt-level=2 -C strip=symbols \
