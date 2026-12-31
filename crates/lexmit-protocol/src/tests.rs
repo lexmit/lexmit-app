@@ -13,10 +13,11 @@ impl Repo {
         let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
             .map(|dir| dir.join(if cfg!(windows) { "git.exe" } else { "git" }))
             .find(|path| path.is_absolute() && path.is_file())
-            .expect("Git installed")
-            .canonicalize()
-            .unwrap();
-        let repo = Self { dir, git };
+            .expect("Git installed");
+        let repo = Self {
+            dir,
+            git: canonical(&git).unwrap(),
+        };
         repo.run(&["init", "--quiet", "--initial-branch=main"]);
         fs::create_dir(repo.dir.path().join("locales")).unwrap();
         repo.write(
