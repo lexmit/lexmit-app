@@ -31,6 +31,11 @@ impl Editor {
             Some(Recording::Translations) => "author.saveAndRecord",
             None => "author.save",
         });
+        let github = match &self.github {
+            Account::SignedIn(user, _) => user.credit(),
+            _ => None,
+        };
+        let from_github = self.t("github.useCredit");
         let from_git = self.t("author.fromGit");
         let no_git_identity = self.t("author.noGitIdentity");
         let editor = cx.weak_entity();
@@ -108,6 +113,23 @@ impl Editor {
                         window.refresh();
                     })
             };
+            let use_github = github.clone().map(|credit| {
+                let (name, email, error) = (name.clone(), email.clone(), error.clone());
+                Button::new("author-from-github")
+                    .outline()
+                    .small()
+                    .label(from_github.clone())
+                    .on_click(move |_, window, cx| {
+                        *error.borrow_mut() = None;
+                        name.update(cx, |state, cx| {
+                            state.set_value(credit.name().to_owned(), window, cx)
+                        });
+                        email.update(cx, |state, cx| {
+                            state.set_value(credit.email().to_owned(), window, cx)
+                        });
+                        window.refresh();
+                    })
+            });
             let fields = tab_moves_focus(div())
                 .flex()
                 .flex_col()
@@ -118,8 +140,16 @@ impl Editor {
                 .child(label(email_label.clone()))
                 .child(Input::new(&email).aria_label(email_label.clone()))
                 // After the fields, so the dialog opens with the cursor in Name and Tab goes
-                // Name, Email, this button, then the dialog's own buttons.
-                .child(div().flex().pt_1().child(fill))
+                // Name, Email, identity choices, then the dialog's own buttons.
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .pt_1()
+                        .children(use_github)
+                        .child(fill),
+                )
                 .children(
                     error
                         .borrow()

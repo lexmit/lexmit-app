@@ -165,5 +165,26 @@
         "saveAndPrepareReview": "Save details and prepare for review",
         "fromGit": "Use my Git name and email",
         "noGitIdentity": "Git on this computer has no name or email set."
+    },
+    "github": {
+        "signIn": "Sign in with GitHub",
+        "intro": "Sign in to use your GitHub username and private email address for translator credit.",
+        "privacy": "You can translate without signing in. Lexmit only reads your public profile. Your credit details stay as they are until you change them.",
+        "working": "Checking your GitHub account...",
+        "enterCode": "Enter this code at github.com/login/device.",
+        "copy": "Copy code",
+        "waiting": "Waiting for approval in your browser. Never share this code.",
+        "open": "Open GitHub",
+        "profile": "Open @{login} on GitHub",
+        "credit": "You can use your GitHub name and private email for credit.",
+        "useCredit": "Use GitHub details",
+        "signOut": "Sign out",
+        "retry": "Try again",
+        "network": "Could not reach GitHub. Check your connection and try again.",
+        "expired": "Your GitHub sign-in expired. Sign in again to continue.",
+        "denied": "Sign-in was cancelled on GitHub.",
+        "permissions": "GitHub granted more access than Lexmit needs. Revoke Lexmit in GitHub settings and sign in again.",
+        "storage": "Could not access the system credential store. Unlock it and try again.",
+        "busy": "Another Lexmit window is updating this account. Try again in a moment."
     }
 }
