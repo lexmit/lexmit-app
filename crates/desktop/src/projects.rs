@@ -407,7 +407,8 @@ pub(super) fn store_path() -> Option<PathBuf> {
 
 /// Folders under the user's home that look like Lexmit checkouts: the home folder's
 /// children and grandchildren, so `~/project` and `~/Projects/project` are both found.
-/// Lexmit still has to accept each one before it joins the library.
+/// Lexmit still has to accept each one before it joins the library. On macOS it leaves out the
+/// folders that only open after a permission prompt, which would otherwise greet a new user.
 pub(super) fn scan_home() -> Vec<PathBuf> {
     home().map(|home| scan(&home)).unwrap_or_default()
 }
@@ -415,6 +416,9 @@ pub(super) fn scan_home() -> Vec<PathBuf> {
 fn scan(home: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for child in subfolders(home) {
+        if cfg!(target_os = "macos") && asks_permission(&child) {
+            continue;
+        }
         if is_checkout(&child) {
             found.push(child);
             continue;
@@ -428,6 +432,20 @@ fn scan(home: &Path) -> Vec<PathBuf> {
     found.sort();
     found.dedup();
     found
+}
+
+fn asks_permission(folder: &Path) -> bool {
+    [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Library",
+        "Movies",
+        "Music",
+        "Pictures",
+    ]
+    .iter()
+    .any(|name| folder.file_name().is_some_and(|file| file == *name))
 }
 
 /// Real folders only: links could lead outside home or round in circles. Hidden folders
@@ -700,6 +718,11 @@ mod tests {
         // A checkout's own subfolders are not searched.
         checkout(&home.join("modrex/vendor"));
         let mut expected = vec![direct, nested];
+        // macOS would ask for permission before the app could look in here.
+        let documents = checkout(&home.join("Documents/project"));
+        if !cfg!(target_os = "macos") {
+            expected.push(documents);
+        }
         expected.sort();
         assert_eq!(scan(home), expected);
     }

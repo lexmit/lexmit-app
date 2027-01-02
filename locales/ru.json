@@ -2,6 +2,13 @@
     "app": {
         "title": "Lexmit"
     },
+    "menu": {
+        "hide": "Скрыть Lexmit",
+        "quit": "Завершить Lexmit",
+        "window": "Окно",
+        "minimize": "Свернуть",
+        "close": "Закрыть окно"
+    },
     "action": {
         "open": "Открыть проект",
         "save": "Сохранить и далее",

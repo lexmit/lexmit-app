@@ -2,6 +2,13 @@
     "app": {
         "title": "Lexmit"
     },
+    "menu": {
+        "hide": "Hide Lexmit",
+        "quit": "Quit Lexmit",
+        "window": "Window",
+        "minimize": "Minimize",
+        "close": "Close Window"
+    },
     "action": {
         "open": "Open project",
         "save": "Save & next",

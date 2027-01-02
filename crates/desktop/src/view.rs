@@ -83,6 +83,16 @@ impl Layout {
         self.height < 600.
     }
 
+    fn bar_height(&self) -> f32 {
+        if self.short() { 40. } else { 48. }
+    }
+
+    /// Centers the macOS window buttons, 14 points high, in the title bar.
+    #[cfg(target_os = "macos")]
+    fn window_buttons(&self) -> Point<Pixels> {
+        point(px(16.), px((self.bar_height() - 14.) / 2.))
+    }
+
     fn state_width(state: bool) -> f32 {
         if state { STATE + GAP } else { 0. }
     }
@@ -293,7 +303,13 @@ fn heading() -> Div {
 }
 
 impl Editor {
-    fn toolbar(&self, radii: Corners<Pixels>, dialog_open: bool, cx: &Context<Self>) -> TitleBar {
+    fn toolbar(
+        &self,
+        radii: Corners<Pixels>,
+        inset: Pixels,
+        dialog_open: bool,
+        cx: &Context<Self>,
+    ) -> TitleBar {
         let project = self.active_card().map(|card| card.name.clone());
         let current = self.language;
         let view = cx.weak_entity();
@@ -349,8 +365,8 @@ impl Editor {
         let picker = (self.layout.sidebar.is_none() && self.checkout.is_some())
             .then(|| self.language_picker(dialog_open, cx));
         TitleBar::new()
-            .h(px(if self.layout.short() { 40. } else { 48. }))
-            .pl_2()
+            .h(px(self.layout.bar_height()))
+            .pl(inset)
             .rounded_tl(radii.top_left)
             .rounded_tr(radii.top_right)
             .border_b_1()
@@ -455,6 +471,8 @@ impl Editor {
     fn set_language(&mut self, locale: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         self.language = locale;
         gpui_kit::component::set_locale(locale);
+        #[cfg(target_os = "macos")]
+        crate::macos::set_menus(locale, cx);
         self.sync_search(window, cx);
         // Row text changes language, and so can row heights.
         self.grid_rows = None;
@@ -595,11 +613,23 @@ impl Render for Editor {
         let frame = window_paddings(window);
         let width = f32::from(viewport.width - frame.left - frame.right);
         let height = f32::from(viewport.height - frame.top - frame.bottom);
+        #[cfg(target_os = "macos")]
+        let buttons = self.layout.window_buttons();
         self.layout = self
             .sidebar
             .layout(width, height, self.projects.sidebar_width, window, cx);
+        #[cfg(target_os = "macos")]
+        if self.layout.window_buttons() != buttons {
+            window.set_traffic_light_position(self.layout.window_buttons());
+        }
+        // macOS draws its window buttons over the start of the bar, except in full screen.
+        let inset = px(if cfg!(target_os = "macos") && !window.is_fullscreen() {
+            88.
+        } else {
+            8.
+        });
         let dialog_open = window.has_active_dialog(cx);
-        self.content(radii, dialog_open, cx)
+        self.content(radii, inset, dialog_open, cx)
     }
 }
 
@@ -607,6 +637,7 @@ impl Editor {
     fn content(
         &mut self,
         radii: Corners<Pixels>,
+        inset: Pixels,
         dialog_open: bool,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -639,25 +670,32 @@ impl Editor {
                     return;
                 }
                 let key = stroke.key.as_str();
-                if stroke.modifiers.control && !stroke.modifiers.alt && !stroke.modifiers.shift {
+                let macos = cfg!(target_os = "macos");
+                let modifiers = stroke.modifiers;
+                // Command on macOS, Ctrl elsewhere.
+                let command = modifiers.secondary(cx) && !(macos && modifiers.control);
+                if command && !modifiers.alt && !modifiers.shift {
                     match key {
                         "o" => view.pick_project(window, cx),
                         "f" if view.checkout.is_some() => view.focus_search(window, cx),
                         "enter" if view.checkout.is_some() => view.save(window, cx),
+                        "[" if macos && view.checkout.is_some() => view.show_home(window, cx),
                         _ => return,
                     }
-                } else if stroke.modifiers.alt
-                    && !stroke.modifiers.control
+                } else if modifiers.alt
+                    && !modifiers.control
+                    && !modifiers.secondary(cx)
                     && view.checkout.is_some()
                 {
                     // With no row open, Alt+Down opens the first row and Alt+Up the last.
                     match key {
                         "down" => view.move_in_queue(true, window, cx),
                         "up" => view.move_in_queue(false, window, cx),
-                        "left" => view.show_home(window, cx),
+                        // On macOS, Option+Left moves by word in a text field.
+                        "left" if !macos => view.show_home(window, cx),
                         _ => return,
                     }
-                } else if stroke.modifiers.modified() || view.checkout.is_none() {
+                } else if modifiers.modified() || view.checkout.is_none() {
                     return;
                 } else if key == "escape" && view.search_is_focused(window, cx) {
                     view.close_search(window, cx);
@@ -675,7 +713,7 @@ impl Editor {
                 window.prevent_default();
             }))
             .child({
-                let bar = self.toolbar(radii, dialog_open, cx);
+                let bar = self.toolbar(radii, inset, dialog_open, cx);
                 // A dialog covers the whole window. Drawn above it, the bar keeps working
                 // like the system's: it moves the window and its window buttons work, and
                 // the dialog still closes on a click anywhere else.

@@ -24,6 +24,8 @@ mod checkouts;
 mod contributions;
 mod downloads;
 mod github;
+#[cfg(target_os = "macos")]
+mod macos;
 mod projects;
 mod search;
 use checkouts::FolderUse;
@@ -80,6 +82,23 @@ fn display_name(names: &BTreeMap<String, String>, locale: &str) -> String {
     locale.to_owned()
 }
 
+fn catalog_for(language: &str) -> Option<&'static str> {
+    let base = language.split('-').next().unwrap_or("en");
+    [language, base]
+        .into_iter()
+        .find_map(|tag| CATALOGS.keys().find(|id| id.eq_ignore_ascii_case(tag)))
+        .map(String::as_str)
+}
+
+/// Apps opened from Finder get no `LANG`, so ask for the languages chosen in System Settings.
+#[cfg(target_os = "macos")]
+fn system_language() -> &'static str {
+    sys_locale::get_locales()
+        .find_map(|language| catalog_for(&language))
+        .unwrap_or("en")
+}
+
+#[cfg(not(target_os = "macos"))]
 fn system_language() -> &'static str {
     let preference = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -90,11 +109,7 @@ fn system_language() -> &'static str {
         .next()
         .unwrap_or("en")
         .replace('_', "-");
-    let base = language.split('-').next().unwrap_or("en");
-    [language.as_str(), base]
-        .into_iter()
-        .find_map(|tag| CATALOGS.keys().find(|id| id.eq_ignore_ascii_case(tag)))
-        .map_or("en", String::as_str)
+    catalog_for(&language).unwrap_or("en")
 }
 
 // gpui-kit's default asset source serves only the icons its own components use.
@@ -2008,6 +2023,8 @@ fn main() {
     let mut args = std::env::args_os().skip(1);
     let project = args.next().map(PathBuf::from);
     let locale = args.next().and_then(|s| s.into_string().ok());
+    #[cfg(target_os = "macos")]
+    macos::ask_before_quitting();
     gpui_kit::application()
         .with_assets(AppAssets)
         .run(move |cx| {
@@ -2036,12 +2053,16 @@ fn main() {
                 window_decorations: Some(WindowDecorations::Client),
                 titlebar: Some(TitlebarOptions {
                     title: Some(text(system_language(), "app.title").into()),
+                    // For the first frame. The view then follows the height of its bar.
+                    traffic_light_position: Some(point(px(16.), px(17.))),
                     ..TitleBar::title_bar_options()
                 }),
                 ..TitleBar::window_options()
             };
             let window = gpui_kit::open_window(options, cx, move |window, cx| {
                 let editor = cx.new(|cx| Editor::new(window, cx));
+                #[cfg(target_os = "macos")]
+                macos::init(&editor, window, cx);
                 let view = editor.clone();
                 // Opening a project can ask a question, and dialogs need the finished window.
                 window.defer(cx, move |window, cx| {

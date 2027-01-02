@@ -13,7 +13,7 @@ lexmit-app is a translation editor, so the easiest way to translate it is with i
 3. Choose your language. **All** lists every key with its English. **Missing** rows need a
    translation, and **Review** rows are translations whose English changed since they were
    accepted.
-4. Type a translation and press **Ctrl+Enter** to save it and move on. Keep every placeholder
+4. Type a translation and press **Ctrl+Enter** (**Command+Return** on macOS) to save it and move on. Keep every placeholder
    such as `{count}` or `{name}`. You can move it to wherever it belongs in your language.
 5. Click **Record translations** now and then. The first time, enter the name and email you
    want to be credited with, ideally an email linked to your GitHub account.
