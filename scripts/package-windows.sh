@@ -75,6 +75,7 @@ bun sidecar/build.mts --windows "$work/package/sidecar/lexmit-sidecar.exe"
 cp scripts/windows/bunfig.toml scripts/windows/preload-marker.mts "$work/package/tests/"
 cp "${CARGO_TARGET_DIR:-target}/$target/release/lexmit-app.exe" "$work/package/"
 cp crates/desktop/fonts/OFL.txt "$work/package/NotoSerif-OFL.txt"
+cp -R sidecar/licenses "$work/package/"
 # Notepad reads either line ending, but older versions only CRLF.
 sed 's/$/\r/' scripts/windows/TESTING.txt > "$work/package/TESTING.txt"
 git rev-parse HEAD > "$work/package/COMMIT.txt"
