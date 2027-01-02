@@ -48,8 +48,6 @@ updates:
         patterns:
           - '*'
 
-  # scripts/package-windows.sh names the same Rust version, and scripts/consistency.mts fails
-  # until it is updated too.
   - package-ecosystem: rust-toolchain
     directory: /
     schedule:

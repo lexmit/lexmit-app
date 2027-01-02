@@ -12,7 +12,7 @@ import {
     checkPackagePin,
     findManifests,
     checkPresentation,
-    checkToolchains,
+    checkBunVersions,
     checkWorkflow,
 } from './consistency.mts'
 
@@ -220,27 +220,24 @@ describe('checkWorkflow', () => {
     })
 })
 
-describe('checkToolchains', () => {
+describe('checkBunVersions', () => {
     const types = { '@types/bun': '1.4.5' }
     const pkg = { packageManager: 'bun@1.4.5', devDependencies: types }
-    const build = 'case "$(bun --version)" in\n  1.4.5) ;;\n'
-    const toolchain = 'channel = "1.100.1"\n'
-    const windows = `rust=1.100.1\n${build}`
+    const windows = 'case "$(bun --version)" in\n  1.4.5) ;;\n'
 
-    test('Bun and Rust versions must match', () => {
-        expect(checkToolchains(pkg, toolchain, windows)).toEqual([])
+    test('Bun versions must match', () => {
+        expect(checkBunVersions(pkg, windows)).toEqual([])
         const newerBun = { packageManager: 'bun@1.4.6', devDependencies: types }
-        expect(checkToolchains(newerBun, toolchain, windows)[0]).toContain('Bun')
-        expect(checkToolchains(pkg, toolchain, `rust=1.99.0\n${build}`)[0]).toContain('Rust')
+        expect(checkBunVersions(newerBun, windows)[0]).toContain('Bun')
         const otherBun = windows.replace('1.4.5)', '1.4.4)')
-        expect(checkToolchains(pkg, toolchain, otherBun)[0]).toContain('package-windows.sh')
-        expect(checkToolchains({ packageManager: 5, devDependencies: types }, toolchain, windows)[0]).toContain('Bun')
+        expect(checkBunVersions(pkg, otherBun)[0]).toContain('package-windows.sh')
+        expect(checkBunVersions({ packageManager: 5, devDependencies: types }, windows)[0]).toContain('Bun')
     })
 
     test.each<Json>([{}, { '@types/bun': '1.4.4' }, { '@types/bun': '^1.4.5' }])(
         '@types/bun must match the Bun version: %p',
         devDependencies => {
-            const errors = checkToolchains({ packageManager: 'bun@1.4.5', devDependencies }, toolchain, windows)
+            const errors = checkBunVersions({ packageManager: 'bun@1.4.5', devDependencies }, windows)
             expect(errors).toEqual([expect.stringContaining('@types/bun')])
         }
     )
@@ -364,7 +361,6 @@ describe('check', () => {
         for (const path of [
             'package.json',
             'sidecar/engines.json',
-            'rust-toolchain.toml',
             'scripts/package-windows.sh',
             '.github/workflows/translation-status.yml',
             'lexmit.config.json',
@@ -388,9 +384,9 @@ describe('check', () => {
         rmSync(join(root, 'docs'), { recursive: true })
 
         writeFileSync(join(root, '.github/workflows/translation-status.yml'), workflow('0.4.0'))
-        writeFileSync(join(root, 'rust-toolchain.toml'), 'channel = "1.99.0"\n')
+        writeFileSync(join(root, 'scripts/package-windows.sh'), '')
         expect(() => check(root)).toThrow(CheckError)
-        expect(() => check(root)).toThrow(/calls Lexmit v0\.4\.0[\s\S]*same Rust version/)
+        expect(() => check(root)).toThrow(/calls Lexmit v0\.4\.0[\s\S]*same Bun version/)
 
         writeFileSync(join(root, 'package.json'), '{"name": ')
         expect(() => check(root)).toThrow('package.json is not valid JSON')
@@ -400,7 +396,7 @@ describe('check', () => {
 
     test('a missing README is reported, not thrown as a crash', () => {
         root = mkdtempSync(join(tmpdir(), 'lexmit-app-consistency-'))
-        for (const path of ['package.json', 'sidecar/engines.json', 'rust-toolchain.toml',
+        for (const path of ['package.json', 'sidecar/engines.json',
             'scripts/package-windows.sh', '.github/workflows/translation-status.yml', 'lexmit.config.json',
             '.gitignore']) {
             mkdirSync(dirname(join(root, path)), { recursive: true })
