@@ -63,6 +63,7 @@ fn bin(name: &str) -> PathBuf {
         .join("../../sidecar/bin")
         .join(match name {
             "git" if cfg!(windows) => "git/cmd/git.exe",
+            "git" if cfg!(target_os = "macos") => "git/bin/git",
             "lexmit-sidecar" if cfg!(windows) => "lexmit-sidecar.exe",
             _ => name,
         })

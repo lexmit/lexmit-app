@@ -11,6 +11,7 @@ describe('planForPaths', () => {
         const plan = planForPaths(['CONTRIBUTING.md', 'docs/workspace-design.md', 'LICENSE'], 'pull_request')
         expect(plan.jobs).toEqual([])
         expect(plan.windows).toBe(false)
+        expect(plan.macos).toBe(false)
     })
 
     test('change entries run only the changelog', () => {
@@ -25,12 +26,14 @@ describe('planForPaths', () => {
         // The README's status markers are also checked by the quick static job.
         expect(plan.jobs).toEqual(['translations', 'static'])
         expect(plan.windows).toBe(false)
+        expect(plan.macos).toBe(false)
     })
 
     test.each(['locales/en.json', 'locales/ru.json'])('locales also build the app: %s', path => {
         const plan = planForPaths([path], 'pull_request')
         expect(plan.jobs).toEqual(['translations', 'native'])
         expect(plan.windows).toBe(true)
+        expect(plan.macos).toBe(true)
     })
 
     test.each([
@@ -45,6 +48,7 @@ describe('planForPaths', () => {
         const plan = planForPaths([path], 'pull_request')
         expect(plan.jobs).toEqual(['static', 'native'])
         expect(plan.windows).toBe(true)
+        expect(plan.macos).toBe(true)
     })
 
     test.each([
@@ -73,6 +77,8 @@ describe('planForPaths', () => {
         'scripts/consistency.mts',
         'scripts/consistency.test.mts',
         'scripts/package-windows.sh',
+        'scripts/package-macos.sh',
+        'scripts/macos/Info.plist',
         'scripts/windows/review-fixture.sh',
         'scripts/windows/preload-marker.mts',
         'scripts/windows/decoy-git.rs',
@@ -134,12 +140,13 @@ describe('planForPaths', () => {
             const plan = planForPaths([path], 'pull_request')
             expect(plan.jobs).toEqual([...JOBS])
             expect(plan.windows).toBe(true)
+            expect(plan.macos).toBe(true)
         }
     )
 
     test('the plan keeps its key order, which the output line and summary print', () => {
-        expect(Object.keys(planForPaths([], 'push'))).toEqual(['jobs', 'windows', 'base', 'reason'])
-        expect(Object.keys(planForPaths(null, 'push'))).toEqual(['jobs', 'windows', 'base', 'reason'])
+        expect(Object.keys(planForPaths([], 'push'))).toEqual(['jobs', 'windows', 'macos', 'base', 'reason'])
+        expect(Object.keys(planForPaths(null, 'push'))).toEqual(['jobs', 'windows', 'macos', 'base', 'reason'])
     })
 })
 
@@ -293,20 +300,23 @@ describe('summaryRows', () => {
         expect(summaryRows(needs)).toEqual([['plan', 'success', 'failure']])
     })
 
-    test('the summary does not wait for Windows', () => {
-        // CI passed doesn't list the Windows job in needs, so its result never reaches the summary.
+    test('the summary does not wait for Windows or macOS', () => {
+        // CI passed doesn't list these jobs in needs, so their results never reach the summary.
         const plan = planForPaths(['crates/desktop/src/main.rs'], 'push')
         expect(plan.windows).toBe(true)
+        expect(plan.macos).toBe(true)
         expect(allMatch(needsFor(plan))).toBe(true)
         expect(JOBS).not.toContain('windows')
+        expect(JOBS).not.toContain('macos')
     })
 
     const skipped = planForPaths([], 'push')
     test.each([
         '{"jobs":[]}',
-        '{"jobs":["windows"],"windows":false,"base":"","reason":"Changed files"}',
-        '{"jobs":["static","static"],"windows":false,"base":"","reason":"Changed files"}',
-        '{"jobs":"static","windows":false,"base":"","reason":"Changed files"}',
+        '{"jobs":["windows"],"windows":false,"macos":false,"base":"","reason":"Changed files"}',
+        '{"jobs":["static","static"],"windows":false,"macos":false,"base":"","reason":"Changed files"}',
+        '{"jobs":[],"windows":false,"base":"","reason":"Changed files"}',
+        '{"jobs":"static","windows":false,"macos":false,"base":"","reason":"Changed files"}',
         '[]',
         'null',
     ])('a broken plan output fails CI passed: %s', output => {

@@ -135,6 +135,16 @@ fn child(executable: &Path, cwd: &Path, git: &Path) -> Command {
     #[cfg(unix)]
     cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("TMPDIR", "/tmp");
+    // The bundled Git for macOS can run from any folder, so it does not know its helpers' path.
+    #[cfg(target_os = "macos")]
+    if let Some(helpers) = git
+        .parent()
+        .and_then(Path::parent)
+        .map(|root| root.join("libexec/git-core"))
+        .filter(|helpers| helpers.is_dir())
+    {
+        cmd.env("GIT_EXEC_PATH", helpers);
+    }
     #[cfg(windows)]
     {
         cmd.env("GIT_CONFIG_GLOBAL", "NUL")

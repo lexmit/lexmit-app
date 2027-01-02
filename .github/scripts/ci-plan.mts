@@ -2,8 +2,8 @@
 //
 // Pull requests and pushes to main run the jobs their changed files need. Changes to CI itself,
 // unclassified paths and diffs that cannot be verified run everything, as do scheduled and manual
-// runs. Windows runs whenever the Linux native job does, but it is experimental, so CI passed
-// does not wait for it.
+// runs. Windows and macOS run whenever the Linux native job does, but they are experimental, so
+// CI passed does not wait for them.
 //
 // Run it with `bun .github/scripts/ci-plan.mts`, or with `summary` in the CI passed job.
 
@@ -16,6 +16,7 @@ export type Job = (typeof JOBS)[number]
 export interface Plan {
     jobs: Job[]
     windows: boolean
+    macos: boolean
     base: string
     reason: string
 }
@@ -27,6 +28,7 @@ const DOCS = new Set([
     '.github/CODEOWNERS',
     '.github/pull_request_template.md',
     'scripts/windows/TESTING.txt',
+    'scripts/macos/TESTING.txt',
 ])
 const CHANGELOG_INPUTS = new Set(['CHANGELOG.md'])
 // Lexmit writes and reads these, and scripts/consistency.mts checks that they exist and that
@@ -67,6 +69,7 @@ export function planForPaths(paths: string[] | null, event: string, base = '', r
     const full = (why: string): Plan => ({
         jobs: JOBS.filter(job => event === 'pull_request' || job !== 'dependency-review'),
         windows: true,
+        macos: true,
         base,
         reason: why,
     })
@@ -103,7 +106,11 @@ export function planForPaths(paths: string[] | null, event: string, base = '', r
             add('changelog', 'static')
         } else if (VERSION_CHECKS.has(path)) {
             add('static')
-        } else if (path === 'scripts/package-windows.sh' || path.startsWith('scripts/windows/')) {
+        } else if (
+            path === 'scripts/package-windows.sh' ||
+            path === 'scripts/package-macos.sh' ||
+            startsWithAny(path, ['scripts/windows/', 'scripts/macos/'])
+        ) {
             add('static')
         } else if (REPOSITORY_TOOLING.has(path) || path.startsWith('.githooks/')) {
             add('static')
@@ -116,6 +123,7 @@ export function planForPaths(paths: string[] | null, event: string, base = '', r
     return {
         jobs: JOBS.filter(job => checks.has(job)),
         windows: checks.has('native'),
+        macos: checks.has('native'),
         base,
         reason: 'Changed files',
     }
@@ -218,18 +226,19 @@ export function parsePlan(output: unknown): Plan {
     if (typeof output !== 'string') throw new Error('The plan job has no plan output')
     const plan: unknown = JSON.parse(output)
     const jobs = property(plan, 'jobs')
-    const { windows, base, reason } = isObject(plan) ? plan : {}
+    const { windows, macos, base, reason } = isObject(plan) ? plan : {}
     if (
         !Array.isArray(jobs) ||
         !jobs.every(isJob) ||
         new Set(jobs).size !== jobs.length ||
         typeof windows !== 'boolean' ||
+        typeof macos !== 'boolean' ||
         typeof base !== 'string' ||
         typeof reason !== 'string'
     ) {
         throw new Error(`The plan job's output is not a valid plan: ${output}`)
     }
-    return { jobs, windows, base, reason }
+    return { jobs, windows, macos, base, reason }
 }
 
 const planOutput = (needs: Needs): Plan => parsePlan(property(needs, 'plan', 'outputs', 'plan'))
@@ -256,6 +265,7 @@ function writeSummary(): number {
         const plan = planOutput(needs)
         lines.push(`${plan.reason}. Jobs without matching inputs were skipped.`)
         if (plan.windows) lines.push('\nThe experimental Windows job reports its own result and is not required.')
+        if (plan.macos) lines.push('\nThe experimental macOS jobs report their own results and are not required.')
     }
     lines.push('\n| Job | Expected | Result |\n| --- | --- | --- |')
     for (const [job, expected, result] of rows) lines.push(`| ${job} | ${expected} | ${result} |`)

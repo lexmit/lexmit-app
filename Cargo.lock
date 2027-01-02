@@ -3926,8 +3926,10 @@ dependencies = [
  "keyring-core",
  "lexmit-protocol",
  "lexmit-session",
+ "objc2 0.6.5",
  "serde",
  "serde_json",
+ "sys-locale",
  "tempfile",
  "ureq",
 ]

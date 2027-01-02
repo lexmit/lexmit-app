@@ -81,6 +81,17 @@ fn changed_english(old: &str, new: &str) -> StyledText {
 }
 
 /// A button label with its shortcut beside it, quieter than the action itself.
+const SAVE_KEYS: &str = if cfg!(target_os = "macos") {
+    "⌘↩"
+} else {
+    "Ctrl+Enter"
+};
+const SKIP_KEYS: &str = if cfg!(target_os = "macos") {
+    "⌥↓"
+} else {
+    "Alt+↓"
+};
+
 fn shortcut_label(action: String, keys: &'static str, primary: bool) -> Div {
     div().flex().items_center().gap_2().child(action).child(
         div()
@@ -1460,10 +1471,10 @@ impl Editor {
                     } else {
                         "action.save"
                     }),
-                    "Ctrl+Enter",
+                    SAVE_KEYS,
                     true,
                 ))
-                .tooltip("Ctrl+Enter")
+                .tooltip(SAVE_KEYS)
                 .usable(can_save)
                 .on_click(move |_, window, cx| save.update(cx, |view, cx| view.save(window, cx)))
         };
@@ -1496,8 +1507,8 @@ impl Editor {
             })
             .child(
                 Button::new("skip")
-                    .child(shortcut_label(self.t("action.skip"), "Alt+↓", false))
-                    .tooltip("Alt+↓")
+                    .child(shortcut_label(self.t("action.skip"), SKIP_KEYS, false))
+                    .tooltip(SKIP_KEYS)
                     .usable(self.busy.is_none())
                     .on_click(move |_, window, cx| {
                         skip.update(cx, |view, cx| {

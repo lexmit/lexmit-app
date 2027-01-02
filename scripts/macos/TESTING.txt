@@ -1,0 +1,97 @@
+Lexmit app: macOS test build
+============================
+
+This is an early prototype of a translation editor for projects that use Lexmit. Please try
+the checks below and write down what happens, especially anything that looks wrong.
+
+Translations stay on this Mac. The app goes online to download projects and, if you sign in,
+to retrieve your public GitHub profile and renew the session. Keep sign-in codes out of
+screenshots and reports.
+
+Needs: macOS 13 or later and about 300 MB of disk. Apple menu > About This Mac shows your
+processor. Use the arm64 package for "Chip: Apple M..." and the x64 package for "Processor:
+Intel".
+
+
+Setup
+-----
+
+1. Open the zip and drag Lexmit into Applications.
+
+2. Open Lexmit. The build is not signed with an Apple developer account, so macOS blocks it.
+   Choose Done, not Move to Trash. Then open System Settings > Privacy & Security, scroll
+   down, and choose Open Anyway next to Lexmit. You need to do this once for each build.
+
+   On macOS 13 and 14 you can instead Control-click the app, then choose Open twice.
+
+   If macOS says the app is damaged, write that down: it should not happen.
+
+3. Click "Add project..." > "From a link...", paste
+
+     https://github.com/modrexio/modrex
+
+   and press Return. It downloads about 55 MB, then opens Modrex. If it fails, copy the
+   message.
+
+
+Basic check (5 minutes)
+-----------------------
+
+- The red, yellow and green window buttons should not overlap anything in the top bar, and
+  should sit in its middle. Try full screen, leaving it, and a small window.
+- Drag the window by the empty part of the top bar. Double-click it.
+- The app should start in your Mac's language if that is English or Russian, otherwise in
+  the next of your preferred languages that it has, or English.
+- Choose a language with a number in its Missing column, then Missing above the list. Click
+  the first row, type a translation and press Command+Return. You should see "Saved" at the bottom, and the
+  Missing count should go down by one.
+- Save one or two more, then click "Record translations". Any test name and email will do.
+  Expected: "Translations recorded locally".
+- Add the same link again. Modrex should open straight away.
+- Close the app and open it again. Your projects and saved work should still be there.
+
+
+Keyboard
+--------
+
+- Command+F searches, Command+O picks a folder, Option+Up and Option+Down move between rows,
+  and Command+[ returns to the projects.
+- In a field, Option+Left and Option+Right move by word. They must not leave the project.
+- Command+C, V, X, A and Z work in a field.
+- Command+H hides the app and Command+M minimises it. The Lexmit and Window menus do the same.
+- Type something without saving it, then press Command+Q. The app should ask before it
+  discards the text. Try Command+W, the red button and Quit in
+  the Dock's menu too.
+
+
+Other checks
+------------
+
+- Open the review-0.4.0 folder from this package with "From a folder on this computer...".
+  Choose "Use my folder directly", then Italiano. One row should need review.
+- GitHub sign-in is optional. Sign in, quit, open the app again and check that you are still
+  signed in. macOS may ask for your login password to read the saved session.
+- If you type Chinese, Japanese, Arabic or Hebrew: does the text look right while you type?
+  Does accepting a candidate with Return keep the row open?
+
+
+Undo your changes
+-----------------
+
+Sign out in the app if you signed in, then quit it and delete the two items below. The second
+one holds every project and translation the app keeps on this Mac, so leave it if you have used
+Lexmit for real work.
+
+  /Applications/Lexmit.app
+  ~/Library/Application Support/lexmit-app
+
+
+What to send back
+-----------------
+
+- Your macOS version and processor, and the contents of COMMIT.txt.
+- What worked, what failed, and a sentence on what you saw.
+- Screenshots of anything that looks wrong (Shift+Command+4).
+- If the app closes by itself, run this in Terminal and copy its text:
+
+     /Applications/Lexmit.app/Contents/MacOS/lexmit-app
