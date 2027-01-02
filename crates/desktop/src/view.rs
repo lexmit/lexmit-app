@@ -34,6 +34,10 @@ const COLUMN_STACK: f32 = 280.;
 /// the state moves into each row's key line.
 const STATE_COLUMN_MIN: f32 = 400.;
 
+/// Draws the title bar above open dialogs. gpui-kit gives each stacked dialog 1000 more
+/// than the one below it, starting near 1000.
+const TITLE_BAR_PRIORITY: usize = 1_000_000;
+
 /// Editor dimensions in logical pixels, excluding the window frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Layout {
@@ -297,7 +301,8 @@ impl Editor {
         // The interface language is a set-once preference, so it lives in a menu rather
         // than beside the target languages, where the same names mean something else.
         let settings = Button::new("interface-language")
-            .cursor_pointer()
+            // gpui-kit would draw the menu behind an open dialog.
+            .usable(!dialog_open)
             .ghost()
             .small()
             .icon(Glyph::Languages)
@@ -342,7 +347,7 @@ impl Editor {
         });
         // In either compact or manually collapsed mode, keep language switching available.
         let picker = (self.layout.sidebar.is_none() && self.checkout.is_some())
-            .then(|| self.language_picker(cx));
+            .then(|| self.language_picker(dialog_open, cx));
         TitleBar::new()
             .h(px(if self.layout.short() { 40. } else { 48. }))
             .pl_2()
@@ -676,7 +681,7 @@ impl Editor {
                 // the dialog still closes on a click anywhere else.
                 if dialog_open {
                     deferred(div().w_full().flex_shrink_0().occlude().child(bar))
-                        .with_priority(1000)
+                        .with_priority(TITLE_BAR_PRIORITY)
                         .into_any_element()
                 } else {
                     bar.into_any_element()

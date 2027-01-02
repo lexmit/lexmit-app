@@ -9,7 +9,7 @@
 # - the npm Lexmit archives listed in sidecar/engines.json, compiled with Bun 1.5.0;
 # - MinGit 2.56.1.2 (Git for Windows 2.56.1.windows.2).
 #
-# GPUI's Windows backend normally needs fxc.exe at build time. vendor/gpui-pre-windows is
+# GPUI's Windows renderer normally needs fxc.exe at build time. vendor/gpui_renderer_d3d11 is
 # patched to compile its shaders at run time instead, so the build works from Linux.
 set -eu
 

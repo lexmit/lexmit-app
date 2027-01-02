@@ -81,7 +81,7 @@ cargo test -p lexmit-session --test parity -- --ignored --nocapture
 
 ### Windows test package
 
-`sh scripts/package-windows.sh` builds `target/lexmit-app-windows-x64.zip` on Arch Linux. It includes the app, the sidecar with every bundled Lexmit version, MinGit, a disposable Review fixture and the test steps in `scripts/windows/TESTING.txt`. It downloads Rust's Windows target into an isolated rustup under `target/` and MinGW-w64 from Arch's signed packages, checks MinGit and the MinGW-w64 packages against a pinned digest or signature, and checks the rustup installer against the checksum published beside it. GPUI's Windows backend needs fxc.exe to precompile its shaders, which only runs on Windows, so `vendor/gpui-pre-windows` is patched to compile them from embedded source at startup. Windows and macOS builds bundle Noto Serif (`crates/desktop/fonts`, SIL OFL 1.1).
+`sh scripts/package-windows.sh` builds `target/lexmit-app-windows-x64.zip` on Arch Linux. It includes the app, the sidecar with every bundled Lexmit version, MinGit, a disposable Review fixture and the test steps in `scripts/windows/TESTING.txt`. It downloads Rust's Windows target into an isolated rustup under `target/` and MinGW-w64 from Arch's signed packages, checks MinGit and the MinGW-w64 packages against a pinned digest or signature, and checks the rustup installer against the checksum published beside it. GPUI's Windows renderer needs fxc.exe to precompile its shaders, which only runs on Windows, so `vendor/gpui_renderer_d3d11` is patched to compile them from embedded source at startup. Windows and macOS builds bundle Noto Serif (`crates/desktop/fonts`, SIL OFL 1.1).
 
 ## Contributing
 
