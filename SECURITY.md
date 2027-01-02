@@ -30,8 +30,8 @@ especially welcome.
 - **The sidecar.** The app runs one sidecar executable built from npm releases of Lexmit,
   verified against the SHA-512 digests in `sidecar/engines.json`. It starts the sidecar and Git
   with a reduced environment.
-- **Bundled Git.** Development builds copy the build machine's Git. The Windows test package
-  bundles MinGit, checked against a pinned digest.
+- **Bundled Git.** Development builds on Linux copy the build machine's Git. Windows and macOS
+  builds bundle MinGit and dugite-native's Git, each checked against a pinned digest.
 
 ## Dependency alert triage
 

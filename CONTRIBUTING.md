@@ -21,11 +21,11 @@ changes and open a pull request. To translate the app, see the
   scripts, written in TypeScript.
 - Node.js 22 or later, which runs the Lexmit command line.
 - Git, curl, tar and OpenSSL.
+- On macOS 13 or later, Apple's command line tools: `xcode-select --install`.
 - On Linux, the X11 and font development packages. On Ubuntu:
   `pkg-config libxcb1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev`.
 
-The app is developed and tested on Linux. Windows builds are experimental, and macOS has not
-been tried.
+The app is developed and tested on Linux. Windows and macOS builds are experimental.
 
 ## Setup
 
@@ -38,7 +38,7 @@ cargo run
 
 `bun install` installs the Lexmit version the app's own translations use and Bun's type
 definitions. It sets up two Git hooks, builds the sidecar and prepares Git and the catalog runtime.
-Windows uses the same verified MinGit as the test package. No shell script is needed for setup.
+Windows and macOS use the same verified Git as their test packages. No shell script is needed for setup.
 When Bun resolves dependencies, it skips npm versions
 less than seven days old, as `bunfig.toml` sets. Lexmit is exempt, because each release is
 reviewed and bundled by hand (see [Pinned versions](#pinned-versions)).
@@ -89,14 +89,14 @@ Several files name the same versions, and `scripts/consistency.mts` checks that 
   `LEXMIT_RELEASE_COMMITS` in `scripts/consistency.mts`, because the bot runs it with write
   access.
 - The sidecar reads the Bun pin from `package.json`. The Windows package script requires the same
-  Bun. `@types/bun` in `package.json` matches that Bun, so the type check describes the Bun
+  Bun. The macOS package script gets that check from the sidecar build. `@types/bun` in `package.json` matches that Bun, so the type check describes the Bun
   the scripts run on.
 - The README has one translation status block. The paths in `lexmit.config.json` follow
   Lexmit's rules and name a file or folder as expected. It doesn't check each language's
   status image: the translation bot regenerates those after a merge, and
   `bun run i18n:presentation-check` shows whether they are current.
 
-The Rust version is only in `rust-toolchain.toml`. rustup and the Windows package script read
+The Rust version is only in `rust-toolchain.toml`. rustup and the package scripts read
 it from there.
 
 To bundle a new Lexmit release, add it to `sidecar/engines.json` with the integrity npm
@@ -104,7 +104,8 @@ publishes, check the commit its tag points to on GitHub and add it to `LEXMIT_RE
 rebuild the sidecar, and run the tests for every engine. Then move the `package.json` pin and the
 translation bot's workflow pin to that release. Dependabot leaves Lexmit and Bun alone, because
 both are part of the sidecar and only change together with it. To move Bun, update
-`packageManager` and `@types/bun` together with `scripts/package-windows.sh`.
+`packageManager` and `@types/bun` together with `scripts/package-windows.sh` and Bun's license in
+`sidecar/licenses`. That folder also names the bundled Git version.
 
 ### Dependencies
 
@@ -126,8 +127,8 @@ CI picks its jobs with `.github/scripts/ci-plan.mts`. `bun test ./.github/script
 tests, and `bun run checks` includes them.
 
 - Rust, sidecar, locale and dependency changes build the sidecar and run Clippy and the tests on Linux.
-- The same changes build, lint and run tests on Windows. That job is experimental and does not decide
-  **CI passed**.
+- The same changes build, lint and run tests on Windows and on macOS, for Apple Silicon and Intel.
+  Those jobs are experimental and do not decide **CI passed**.
 - Locale, README and Lexmit config changes run Lexmit's full-history checks.
 - Release-note entries run the changelog check.
 - Dependency Review checks pull requests that change `Cargo.toml`, `Cargo.lock`,
