@@ -3,7 +3,8 @@
 #
 # Everything it downloads is checked against a pinned digest or a package signature, and kept
 # under target/ (git-ignored):
-# - Rust 1.100.1 with the x86_64-pc-windows-gnu target, through rustup in an isolated home;
+# - the Rust version in rust-toolchain.toml with the x86_64-pc-windows-gnu target, through
+#   rustup in an isolated home;
 # - MinGW-w64 to link, from Arch Linux's signed packages (so this script needs pacman);
 # - the npm Lexmit archives listed in sidecar/engines.json, compiled with Bun 1.5.0;
 # - MinGit 2.56.1.2 (Git for Windows 2.56.1.windows.2).
@@ -18,7 +19,8 @@ tools=$root/target/windows-toolchain
 work=$root/target/windows-package-work
 out=$root/target/lexmit-app-windows-x64.zip
 target=x86_64-pc-windows-gnu
-rust=1.100.1
+rust=$(sed -n 's/^channel = "\([^"]*\)"$/\1/p' rust-toolchain.toml)
+[ -n "$rust" ] || { echo "No Rust version found in rust-toolchain.toml." >&2; exit 1; }
 
 case "$(bun --version)" in
   1.5.0) ;;
