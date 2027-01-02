@@ -28,7 +28,7 @@ rust=0 changes=0 versions=0 translations=0
 staged ':(glob)**/*.rs' ':(glob)**/rustfmt.toml' ':(glob)**/.rustfmt.toml' && rust=1
 staged .changes CHANGELOG.md scripts/changes.mts scripts/check-support.mts && changes=1
 staged README.md lexmit.config.json locales/README.md assets/i18n/status sidecar ':(glob)**/package.json' \
-    rust-toolchain.toml scripts/package-windows.sh scripts/consistency.mts scripts/check-support.mts \
+    scripts/package-windows.sh scripts/consistency.mts scripts/check-support.mts \
     translation-contributors.generated.json .github/workflows/translation-status.yml && versions=1
 staged ':(glob)locales/*.json' lexmit.config.json && translations=1
 [ "$rust$changes$versions$translations" != 0000 ] || exit 0

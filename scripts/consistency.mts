@@ -6,8 +6,7 @@
 // - The translation bot calls the Lexmit workflow of that same version, at the reviewed commit
 //   of that release.
 // - The README has one translation status block, and the paths in lexmit.config.json exist.
-// - Bun and Rust are pinned to the same versions everywhere they are named, and @types/bun
-//   matches Bun.
+// - Bun is pinned to the same version everywhere it is named, and @types/bun matches it.
 //
 // Run it with `bun scripts/consistency.mts`. It needs Bun, which parses the workflow's YAML.
 
@@ -415,7 +414,7 @@ const firstMatch = (text: string, pattern: RegExp): string | undefined =>
         .map(line => pattern.exec(line)?.[1])
         .find(value => value !== undefined)
 
-export function checkToolchains(pkg: JsonObject, toolchain: string, windowsScript: string): string[] {
+export function checkBunVersions(pkg: JsonObject, windowsScript: string): string[] {
     const errors: string[] = []
     const packageManager = pkg['packageManager']
     const bunVersion = /^bun@(\S+)$/.exec(typeof packageManager === 'string' ? packageManager : '')?.[1]
@@ -428,11 +427,6 @@ export function checkToolchains(pkg: JsonObject, toolchain: string, windowsScrip
     const types = isObject(devDependencies) ? devDependencies['@types/bun'] : undefined
     if (bunVersion === undefined || types !== bunVersion) {
         errors.push(`package.json must pin @types/bun to the Bun version in packageManager, found ${show(types)}`)
-    }
-    const channel = firstMatch(toolchain, /^channel = "([^"]+)"$/)
-    const windows = firstMatch(windowsScript, /^rust=(\S+)$/)
-    if (channel === undefined || channel !== windows) {
-        errors.push('rust-toolchain.toml and scripts/package-windows.sh must pin the same Rust version')
     }
     return errors
 }
@@ -450,13 +444,7 @@ export function check(root: string = ROOT): Engine {
     const readmePath = config['readme']
     const readme = typeof readmePath === 'string' && !repositoryPathProblem(root, readmePath) ? readText(root, readmePath) : ''
     errors.push(...checkPresentation(root, config, readme))
-    errors.push(
-        ...checkToolchains(
-            pkg,
-            readText(root, 'rust-toolchain.toml'),
-            readText(root, 'scripts/package-windows.sh')
-        )
-    )
+    errors.push(...checkBunVersions(pkg, readText(root, 'scripts/package-windows.sh')))
     if (errors.length || engine === null) throw new CheckError(errors.join('\n'))
     return engine
 }

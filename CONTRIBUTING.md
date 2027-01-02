@@ -16,7 +16,7 @@ changes and open a pull request. To translate the app, see the
 
 ## Requirements
 
-- Rust 1.101.0. `rust-toolchain.toml` selects it when you use rustup.
+- Rust, at the version in `rust-toolchain.toml`. rustup selects it for you.
 - Bun 1.5.0, which builds the sidecar and the interface catalog and runs the repository
   scripts, written in TypeScript.
 - Node.js 22 or later, which runs the Lexmit command line.
@@ -88,13 +88,16 @@ Several files name the same versions, and `scripts/consistency.mts` checks that 
   with a `# vX.Y.Z` comment. The commit must be the one listed for that release in
   `LEXMIT_RELEASE_COMMITS` in `scripts/consistency.mts`, because the bot runs it with write
   access.
-- The sidecar reads the Bun pin from `package.json`. The Windows package script requires the same Bun, and
-  `rust-toolchain.toml` and `scripts/package-windows.sh` the same Rust. `@types/bun` in
-  `package.json` matches that Bun, so the type check describes the Bun the scripts run on.
+- The sidecar reads the Bun pin from `package.json`. The Windows package script requires the same
+  Bun. `@types/bun` in `package.json` matches that Bun, so the type check describes the Bun
+  the scripts run on.
 - The README has one translation status block. The paths in `lexmit.config.json` follow
   Lexmit's rules and name a file or folder as expected. It doesn't check each language's
   status image: the translation bot regenerates those after a merge, and
   `bun run i18n:presentation-check` shows whether they are current.
+
+The Rust version is only in `rust-toolchain.toml`. rustup and the Windows package script read
+it from there.
 
 To bundle a new Lexmit release, add it to `sidecar/engines.json` with the integrity npm
 publishes, check the commit its tag points to on GitHub and add it to `LEXMIT_RELEASE_COMMITS`,
