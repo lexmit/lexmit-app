@@ -130,7 +130,7 @@ impl AssetSource for AppAssets {
 }
 
 /// The Lexmit sidecar and the Git it runs with. A package keeps them in `sidecar/` beside
-/// the executable, with MinGit's layout on Windows. A development build falls back to the
+/// the executable, with Git in a folder of its own on Windows and macOS. A development build falls back to the
 /// workspace's `sidecar/bin/`.
 struct Tools {
     sidecar: PathBuf,
@@ -151,6 +151,8 @@ fn tools() -> Tools {
         }),
         git: dir.join(if cfg!(windows) {
             "git/cmd/git.exe"
+        } else if cfg!(target_os = "macos") {
+            "git/bin/git"
         } else {
             "git"
         }),

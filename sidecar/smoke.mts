@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import manifest from './engines.json' with { type: 'json' }
 
 const bin = join(import.meta.dir, 'bin')
-const git = join(bin, process.platform === 'win32' ? 'git/cmd/git.exe' : 'git')
+const git = join(bin, { win32: 'git/cmd/git.exe', darwin: 'git/bin/git' }[process.platform as string] ?? 'git')
 const version = spawnSync(git, ['--version'], { encoding: 'utf8', timeout: 10000 })
 if (version.error) throw version.error
 if (version.status !== 0 || !version.stdout.startsWith('git version ')) {

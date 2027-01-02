@@ -167,7 +167,10 @@ fn record_uses_selected_author_and_scopes_files() {
         "post-index-change",
         "reference-transaction",
     ] {
-        let path = fixture.root.join(".git/hooks").join(hook);
+        let hooks = fixture.root.join(".git/hooks");
+        // Git without its templates, as bundled on macOS, creates no hooks folder.
+        fs::create_dir_all(&hooks).unwrap();
+        let path = hooks.join(hook);
         fs::write(&path, "#!/bin/sh\necho \"$0\" >> hook-ran\nexit 1\n").unwrap();
         #[cfg(unix)]
         {
