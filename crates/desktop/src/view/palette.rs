@@ -17,7 +17,14 @@ pub(super) const DANGER_SURFACE: u32 = 0x3a1f1b;
 
 pub(crate) fn apply_theme(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
+    // Keep the system font GPUI resolves. Left alone, gpui-kit replaces one without a
+    // separate bold face, such as Adwaita Sans, with Noto Sans.
+    let fonts = cx.text_system();
+    let system_font = fonts.get_font_for_id(fonts.resolve_font(&font(".SystemUIFont")));
     Theme::update(cx, |theme| {
+        if let Some(system_font) = system_font {
+            theme.font_family = system_font.family;
+        }
         let c = |hex: u32| -> Hsla { rgb(hex).into() };
         let a = |hex: u32| -> Hsla { rgba(hex).into() };
         let leaf = 0x23211f;
