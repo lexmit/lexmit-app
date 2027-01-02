@@ -48,15 +48,13 @@ it. There are no advisory exceptions today.
 
 `cargo audit` warns that these crates are unmaintained. None has a known vulnerability. All of
 them come in through GPUI and its platform crates, not from the app's own crates, so moving to a
-replacement depends on those upstream crates. RustSec suggests `web-time` for `instant` and
-`rustls-pki-types` for `rustls-pemfile`.
+replacement depends on those upstream crates.
 
-`chrono`, `instant`, `paste`, `rustls-pemfile`, `ttf-parser`, `zbus_names`, `zvariant`,
-`zvariant_derive`.
+`paste`, `ttf-parser`, `zbus_names`, `zvariant`, `zvariant_derive`.
 
 Review this list when GPUI is updated.
 
 ## Review record
 
-Last reviewed: 2026-12-11. Next review: 2027-01-11, or the next GPUI update, whichever comes
+Last reviewed: 2027-01-01. Next review: 2027-02-01, or the next GPUI update, whichever comes
 first.

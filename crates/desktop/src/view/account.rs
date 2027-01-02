@@ -204,7 +204,6 @@ impl Editor {
                 }
                 Account::SignedIn(user, image) => {
                     let url = user.profile_url();
-                    let keyboard_url = url.clone();
                     let title = view.t("github.profile").replace("{login}", &user.login);
                     let profile = Button::new("github-profile")
                         .link()
@@ -227,18 +226,7 @@ impl Editor {
                         .child(Icon::new(Glyph::ExternalLink).size(px(16.)).flex_shrink_0())
                         .on_click(move |_, _, cx| cx.open_url(&url));
                     body = body
-                        .child(
-                            div()
-                                .flex()
-                                // Handle Enter before the dialog treats it as confirmation.
-                                .on_action(
-                                    move |_: &gpui_kit::component::dialog::Confirm, _, cx| {
-                                        cx.stop_propagation();
-                                        cx.open_url(&keyboard_url);
-                                    },
-                                )
-                                .child(profile),
-                        )
+                        .child(div().flex().child(profile))
                         .child(label(view.t("github.credit")));
                     let credit = editor.clone();
                     footer = footer

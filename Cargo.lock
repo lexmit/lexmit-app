@@ -2964,12 +2964,9 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_d3d11"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45d177a9bb51b2ce8ec40209b89bee463d9571e4cb6844546ee8455512e07447"
 dependencies = [
  "anyhow",
  "etagere 0.2.15",
- "find-msvc-tools",
  "gpui",
  "gpui_util",
  "itertools 0.14.0",
@@ -9039,7 +9036,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.5",
 ]
-
-[[patch.unused]]
-name = "gpui-pre-windows"
-version = "0.3.15"

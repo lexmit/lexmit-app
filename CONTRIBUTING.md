@@ -12,7 +12,7 @@ changes and open a pull request. To translate the app, see the
 - `sidecar` builds one executable from every supported Lexmit release listed in
   `sidecar/engines.json`.
 - `locales` holds the app's own interface strings.
-- `vendor/gpui-pre-windows` is GPUI's Windows backend, patched to compile its shaders at startup.
+- `vendor/gpui_renderer_d3d11` is GPUI's Windows renderer, patched to compile its shaders at startup.
 
 ## Requirements
 

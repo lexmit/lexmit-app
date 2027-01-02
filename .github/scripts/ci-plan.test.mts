@@ -35,7 +35,7 @@ describe('planForPaths', () => {
 
     test.each([
         'crates/desktop/src/main.rs',
-        'vendor/gpui-pre-windows/src/lib.rs',
+        'vendor/gpui_renderer_d3d11/src/directx_renderer.rs',
         'sidecar/engines.json',
         'sidecar/prepare.mts',
         'rust-toolchain.toml',
@@ -52,7 +52,7 @@ describe('planForPaths', () => {
         'crates/desktop/Cargo.toml',
         'crates/lexmit-protocol/Cargo.toml',
         'crates/lexmit-session/Cargo.toml',
-        'vendor/gpui-pre-windows/Cargo.toml',
+        'vendor/gpui_renderer_d3d11/Cargo.toml',
     ])('crate manifests run dependency review: %s', path => {
         expect(planForPaths([path], 'pull_request').jobs).toEqual(['static', 'native', 'dependency-review'])
     })

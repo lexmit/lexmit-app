@@ -15,7 +15,7 @@ incremental = false
 debug = 0
 incremental = false
 
-# GPUI's Windows backend, patched so a build on Linux runs on Windows. See the
-# "Lexmit app patch" comments in vendor/gpui-pre-windows.
+# GPUI's Windows renderer, patched so a build on Linux runs on Windows. See the
+# "Lexmit app patch" comments in vendor/gpui_renderer_d3d11.
 [patch.crates-io]
-gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

@@ -2038,21 +2038,29 @@ fn main() {
                 }),
                 ..TitleBar::window_options()
             };
-            gpui_kit::open_window(options, cx, move |window, cx| {
+            let window = gpui_kit::open_window(options, cx, move |window, cx| {
                 let editor = cx.new(|cx| Editor::new(window, cx));
-                editor.update(cx, |view, cx| {
-                    if github::remembered() {
-                        view.github_job(github::Job::Restore, window, cx);
-                    }
-                    if let Some(path) = project {
-                        view.initial_locale = locale;
-                        view.open_path(path, None, window, cx);
-                    }
-                    view.load_library(window, cx);
+                let view = editor.clone();
+                // Opening a project can ask a question, and dialogs need the finished window.
+                window.defer(cx, move |window, cx| {
+                    view.update(cx, |view, cx| {
+                        if github::remembered() {
+                            view.github_job(github::Job::Restore, window, cx);
+                        }
+                        if let Some(path) = project {
+                            view.initial_locale = locale;
+                            view.open_path(path, None, window, cx);
+                        }
+                        view.load_library(window, cx);
+                    });
                 });
                 editor
+            });
+            // The window opens asynchronously. Without one the app would keep running unseen.
+            cx.spawn(async move |_| {
+                window.await.expect("open Lexmit window");
             })
-            .expect("open Lexmit window");
+            .detach();
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

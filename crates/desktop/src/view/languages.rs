@@ -269,7 +269,11 @@ impl Editor {
 
     /// In narrow windows the title bar shows the target language. Counts stay with
     /// their labels in the menu and tooltip.
-    pub(super) fn language_picker(&self, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn language_picker(
+        &self,
+        dialog_open: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let lines = self.locale_lines();
         let current = lines.iter().find(|line| line.id == self.locale);
         let languages = self.t("field.languages");
@@ -297,7 +301,7 @@ impl Editor {
         Button::new("language-picker")
             .ghost()
             .small()
-            .usable(!busy)
+            .usable(!busy && !dialog_open)
             .accessibility_label(format!("{languages} · {described}"))
             .tooltip(described)
             .child(face)

@@ -1,41 +1,78 @@
 use std::{
     ops::Range,
     slice,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::{Context, Result};
+use gpui::{
+    AtlasTextureId, DevicePixels, GpuSpecs, MonochromeSprite, PaintSurface, PaintedPath, PathCurve,
+    PathPaint, PathTile, PlatformAtlas, PolychromeSprite, PrimitiveBatch, Quad, Scene, Shadow,
+    Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth, quad_depth_scale,
+};
 use gpui_util::ResultExt;
+#[cfg(feature = "test-support")]
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_STAGING,
+};
+#[cfg(debug_assertions)]
+use windows::Win32::Graphics::Direct3D11::{D3D11_RLDO_DETAIL, ID3D11Debug};
 use windows::{
     Win32::{
         Foundation::HWND,
         Graphics::{
-            Direct3D::*,
-            Direct3D11::*,
-            DirectComposition::*,
-            DirectWrite::*,
-            Dxgi::{Common::*, *},
+            Direct3D::{D3D_PRIMITIVE_TOPOLOGY, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
+            Direct3D11::{
+                D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_DEPTH_STENCIL, D3D11_BIND_SHADER_RESOURCE,
+                D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_INV_SRC1_COLOR,
+                D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_SRC1_COLOR,
+                D3D11_BLEND_ZERO, D3D11_BUFFER_DESC, D3D11_CLEAR_DEPTH,
+                D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_COLOR_WRITE_ENABLE_ALPHA,
+                D3D11_COMPARISON_ALWAYS, D3D11_COMPARISON_GREATER, D3D11_CPU_ACCESS_WRITE,
+                D3D11_CULL_NONE, D3D11_DEFAULT_STENCIL_READ_MASK, D3D11_DEFAULT_STENCIL_WRITE_MASK,
+                D3D11_DEPTH_STENCIL_DESC, D3D11_DEPTH_STENCILOP_DESC, D3D11_DEPTH_WRITE_MASK,
+                D3D11_DEPTH_WRITE_MASK_ALL, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_FILL_SOLID,
+                D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_FLOAT32_MAX, D3D11_MAP_WRITE_DISCARD,
+                D3D11_RASTERIZER_DESC, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, D3D11_SAMPLER_DESC,
+                D3D11_STENCIL_OP_KEEP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE2D_DESC,
+                D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC, D3D11_VIEWPORT, ID3D11BlendState,
+                ID3D11Buffer, ID3D11DepthStencilState, ID3D11DepthStencilView, ID3D11Device,
+                ID3D11DeviceContext, ID3D11DeviceContext1, ID3D11PixelShader,
+                ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView,
+                ID3D11Texture2D, ID3D11VertexShader, ID3DUserDefinedAnnotation,
+            },
+            DirectComposition::{
+                DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget,
+                IDCompositionVisual,
+            },
+            Dxgi::{
+                Common::{
+                    DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT,
+                    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_D32_FLOAT, DXGI_SAMPLE_DESC,
+                },
+                DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
+                DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIDevice, IDXGIFactory6,
+                IDXGISwapChain1,
+            },
         },
     },
     core::{HSTRING, Interface},
 };
 
-use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
-use crate::*;
-use gpui::*;
+use crate::FontRenderingParams;
+use crate::directx_atlas::DirectXAtlas;
+use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
+use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
 
-pub(crate) const DISABLE_DIRECT_COMPOSITION: &str = "GPUI_DISABLE_DIRECT_COMPOSITION";
 const RENDER_TARGET_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
 
-pub(crate) struct FontInfo {
-    pub gamma_ratios: [f32; 4],
-    pub grayscale_enhanced_contrast: f32,
-    pub subpixel_enhanced_contrast: f32,
-    pub is_bgr: bool,
-}
-
-pub(crate) struct DirectXRenderer {
+/// Renders GPUI scenes into a window using Direct3D 11.
+pub struct D3D11Renderer {
     hwnd: HWND,
     atlas: Arc<DirectXAtlas>,
     devices: Option<DirectXRendererDevices>,
@@ -43,7 +80,8 @@ pub(crate) struct DirectXRenderer {
     globals: DirectXGlobalElements,
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
-    font_info: &'static FontInfo,
+    font_rendering_params: FontRenderingParams,
+    invalidate_devices: Arc<AtomicBool>,
 
     width: u32,
     height: u32,
@@ -150,11 +188,13 @@ impl DirectXRendererDevices {
     }
 }
 
-impl DirectXRenderer {
+impl D3D11Renderer {
     pub(crate) fn new(
         hwnd: HWND,
         directx_devices: &DirectXDevices,
         disable_direct_composition: bool,
+        font_rendering_params: FontRenderingParams,
+        invalidate_devices: Arc<AtomicBool>,
     ) -> Result<Self> {
         if disable_direct_composition {
             log::info!("Direct Composition is disabled.");
@@ -182,7 +222,7 @@ impl DirectXRenderer {
             Some(composition)
         };
 
-        Ok(DirectXRenderer {
+        Ok(Self {
             hwnd,
             atlas,
             devices: Some(devices),
@@ -190,14 +230,16 @@ impl DirectXRenderer {
             globals,
             pipelines,
             direct_composition,
-            font_info: Self::get_font_info(),
+            font_rendering_params,
+            invalidate_devices,
             width: 1,
             height: 1,
             skip_draws: false,
         })
     }
 
-    pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
+    /// Returns the atlas used to store sprites for this renderer.
+    pub fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.atlas.clone()
     }
 
@@ -208,15 +250,21 @@ impl DirectXRenderer {
             .as_ref()
             .expect("devices missing")
             .device_context;
+        let FontRenderingParams {
+            gamma_ratios,
+            grayscale_enhanced_contrast,
+            subpixel_enhanced_contrast,
+            is_bgr,
+        } = self.font_rendering_params;
         update_buffer(
             device_context,
             self.globals.global_params_buffer.as_ref().unwrap(),
             &[GlobalParams {
-                gamma_ratios: self.font_info.gamma_ratios,
+                gamma_ratios,
                 viewport_size: [resources.viewport.Width, resources.viewport.Height],
-                grayscale_enhanced_contrast: self.font_info.grayscale_enhanced_contrast,
-                subpixel_enhanced_contrast: self.font_info.subpixel_enhanced_contrast,
-                is_bgr: self.font_info.is_bgr as u32,
+                grayscale_enhanced_contrast,
+                subpixel_enhanced_contrast,
+                is_bgr: is_bgr as u32,
                 depth_scale,
                 _pad: [0; 2],
             }],
@@ -275,7 +323,7 @@ impl DirectXRenderer {
     pub(crate) fn handle_device_lost(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
         try_to_recover_from_device_lost(|| {
             self.handle_device_lost_impl(directx_devices)
-                .context("DirectXRenderer handling device lost")
+                .context("D3D11Renderer handling device lost")
         })
     }
 
@@ -347,7 +395,8 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    pub(crate) fn draw(
+    /// Renders and presents a scene unless drawing is paused after device recovery.
+    pub fn draw(
         &mut self,
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
@@ -466,7 +515,7 @@ impl DirectXRenderer {
     /// the existing render target, copies it into a `D3D11_USAGE_STAGING`
     /// texture, maps it, and converts BGRA to RGBA.
     #[cfg(feature = "test-support")]
-    pub(crate) fn render_to_image(
+    pub fn render_to_image(
         &mut self,
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
@@ -568,7 +617,16 @@ impl DirectXRenderer {
         )
     }
 
-    pub(crate) fn resize(&mut self, new_size: Size<DevicePixels>) -> Result<()> {
+    /// Resizes the render target, requesting device recovery if the resize fails.
+    pub fn resize(&mut self, new_size: Size<DevicePixels>) {
+        if let Err(error) = self.try_resize(new_size) {
+            log::error!("Failed to resize renderer, invalidating devices: {error}");
+            // The vsync thread must recreate the devices because the window lost its render target.
+            self.invalidate_devices.store(true, Ordering::Release);
+        }
+    }
+
+    fn try_resize(&mut self, new_size: Size<DevicePixels>) -> Result<()> {
         let width = new_size.width.0.max(1) as u32;
         let height = new_size.height.0.max(1) as u32;
         if self.width == width && self.height == height {
@@ -849,7 +907,8 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    pub(crate) fn gpu_specs(&self) -> Result<GpuSpecs> {
+    /// Returns the specifications of the GPU used by this renderer.
+    pub fn gpu_specs(&self) -> Result<GpuSpecs> {
         let devices = self.devices.as_ref().context("devices missing")?;
         let desc = unsafe { devices.adapter.GetDesc1() }?;
         let is_software_emulated = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) != 0;
@@ -883,22 +942,8 @@ impl DirectXRenderer {
         })
     }
 
-    pub(crate) fn get_font_info() -> &'static FontInfo {
-        static CACHED_FONT_INFO: OnceLock<FontInfo> = OnceLock::new();
-        CACHED_FONT_INFO.get_or_init(|| unsafe {
-            let factory: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).unwrap();
-            let render_params: IDWriteRenderingParams1 =
-                factory.CreateRenderingParams().unwrap().cast().unwrap();
-            FontInfo {
-                gamma_ratios: gpui::get_gamma_correction_ratios(render_params.GetGamma()),
-                grayscale_enhanced_contrast: render_params.GetGrayscaleEnhancedContrast(),
-                subpixel_enhanced_contrast: render_params.GetEnhancedContrast(),
-                is_bgr: render_params.GetPixelGeometry() == DWRITE_PIXEL_GEOMETRY_BGR,
-            }
-        })
-    }
-
-    pub(crate) fn mark_drawable(&mut self) {
+    /// Resumes drawing after the scene has been rebuilt with the recovered device.
+    pub fn mark_drawable(&mut self) {
         self.skip_draws = false;
     }
 }
@@ -1065,9 +1110,9 @@ impl DirectXGlobalElements {
         let sampler = unsafe {
             let desc = D3D11_SAMPLER_DESC {
                 Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
-                AddressU: D3D11_TEXTURE_ADDRESS_WRAP,
-                AddressV: D3D11_TEXTURE_ADDRESS_WRAP,
-                AddressW: D3D11_TEXTURE_ADDRESS_WRAP,
+                AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
+                AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
+                AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
                 MipLODBias: 0.0,
                 MaxAnisotropy: 1,
                 ComparisonFunc: D3D11_COMPARISON_ALWAYS,
@@ -1182,14 +1227,10 @@ impl<T> PipelineState<T> {
         buffer_size: usize,
         blend_state: ID3D11BlendState,
     ) -> Result<Self> {
-        let vertex = {
-            let raw_shader = RawShaderBytes::new(shader_module, ShaderTarget::Vertex)?;
-            create_vertex_shader(device, raw_shader.as_bytes())?
-        };
-        let fragment = {
-            let raw_shader = RawShaderBytes::new(shader_module, ShaderTarget::Fragment)?;
-            create_fragment_shader(device, raw_shader.as_bytes())?
-        };
+        let vertex =
+            create_vertex_shader(device, &shader_bytes(shader_module, ShaderStage::Vertex)?)?;
+        let fragment =
+            create_fragment_shader(device, &shader_bytes(shader_module, ShaderStage::Fragment)?)?;
 
         Ok(PipelineState {
             vertex,
@@ -1258,6 +1299,9 @@ impl<T> PipelineState<T> {
             device_context.VSSetShaderResources(0, Some(texture));
             device_context.PSSetShaderResources(0, Some(texture));
             device_context.DrawInstanced(4, instance_count, 0, 0);
+            let unbound = [None];
+            device_context.VSSetShaderResources(0, Some(&unbound));
+            device_context.PSSetShaderResources(0, Some(&unbound));
         }
         Ok(())
     }
@@ -1283,14 +1327,14 @@ struct OpaqueQuadPipeline {
 
 impl OpaqueQuadPipeline {
     fn new(device: &ID3D11Device) -> Result<Self> {
-        let vertex = {
-            let raw_shader = RawShaderBytes::new(ShaderModule::OpaqueQuad, ShaderTarget::Vertex)?;
-            create_vertex_shader(device, raw_shader.as_bytes())?
-        };
-        let fragment = {
-            let raw_shader = RawShaderBytes::new(ShaderModule::OpaqueQuad, ShaderTarget::Fragment)?;
-            create_fragment_shader(device, raw_shader.as_bytes())?
-        };
+        let vertex = create_vertex_shader(
+            device,
+            &shader_bytes(ShaderModule::OpaqueQuad, ShaderStage::Vertex)?,
+        )?;
+        let fragment = create_fragment_shader(
+            device,
+            &shader_bytes(ShaderModule::OpaqueQuad, ShaderStage::Fragment)?,
+        )?;
         Ok(OpaqueQuadPipeline {
             vertex,
             fragment,
@@ -1329,7 +1373,7 @@ impl OpaqueQuadPipeline {
     }
 }
 
-impl Drop for DirectXRenderer {
+impl Drop for D3D11Renderer {
     fn drop(&mut self) {
         #[cfg(debug_assertions)]
         if let Some(devices) = &self.devices {
@@ -1725,11 +1769,11 @@ const BUFFER_COUNT: usize = 3;
 
 pub(crate) mod shader_resources {
     // Lexmit app patch: compile the shaders at run time from source embedded in the binary,
-    // in every build profile. Upstream precompiles release shaders with fxc.exe, which only
-    // runs when building on Windows, and debug builds read the source from the build
-    // machine's path. D3DCompile comes from d3dcompiler_47.dll, part of Windows 10 and 11.
-    use anyhow::Result;
+    // in every build profile. Upstream precompiles them with fxc.exe, which only runs when
+    // building on Windows. D3DCompile comes from d3dcompiler_47.dll, part of Windows 10 and 11.
+    use std::ffi::CString;
 
+    use anyhow::{Context as _, Result};
     use windows::{
         Win32::Graphics::Direct3D::{
             Fxc::{
@@ -1741,13 +1785,7 @@ pub(crate) mod shader_resources {
         core::PCSTR,
     };
 
-    /// `shaders.hlsl` with its one `#include` resolved, since in-memory source has no
-    /// directory to include from.
-    const SOURCE: &str = concat!(
-        include_str!("alpha_correction.hlsl"),
-        "\n",
-        include_str!("shaders.hlsl"),
-    );
+    const SOURCE: &str = include_str!("shaders.hlsl");
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
     pub(crate) enum ShaderModule {
@@ -1762,85 +1800,68 @@ pub(crate) mod shader_resources {
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-    pub(crate) enum ShaderTarget {
+    pub(crate) enum ShaderStage {
         Vertex,
         Fragment,
     }
 
-    pub(crate) struct RawShaderBytes<'t> {
-        inner: &'t [u8],
-        _blob: ID3DBlob,
-    }
+    /// Compiles one entry point of `shaders.hlsl`.
+    pub(crate) fn shader_bytes(module: ShaderModule, stage: ShaderStage) -> Result<Vec<u8>> {
+        let (suffix, profile) = match stage {
+            ShaderStage::Vertex => ("vertex", c"vs_4_1"),
+            ShaderStage::Fragment => ("fragment", c"ps_4_1"),
+        };
+        let entry = CString::new(format!("{}_{suffix}", module.as_str()))?;
+        let flags = if cfg!(debug_assertions) {
+            D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION
+        } else {
+            D3DCOMPILE_OPTIMIZATION_LEVEL3
+        };
 
-    impl<'t> RawShaderBytes<'t> {
-        pub(crate) fn new(module: ShaderModule, target: ShaderTarget) -> Result<Self> {
-            let blob = build_shader_blob(module, target)?;
-            let inner = unsafe {
-                std::slice::from_raw_parts(
-                    blob.GetBufferPointer() as *const u8,
-                    blob.GetBufferSize(),
-                )
-            };
-            Ok(Self { inner, _blob: blob })
-        }
-
-        pub(crate) fn as_bytes(&'t self) -> &'t [u8] {
-            self.inner
-        }
-    }
-
-    pub(super) fn build_shader_blob(entry: ShaderModule, target: ShaderTarget) -> Result<ID3DBlob> {
-        unsafe {
-            let entry = format!(
-                "{}_{}\0",
-                entry.as_str(),
-                match target {
-                    ShaderTarget::Vertex => "vertex",
-                    ShaderTarget::Fragment => "fragment",
-                }
-            );
-            let target = match target {
-                ShaderTarget::Vertex => "vs_4_1\0",
-                ShaderTarget::Fragment => "ps_4_1\0",
-            };
-            let flags = if cfg!(debug_assertions) {
-                D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION
-            } else {
-                D3DCOMPILE_OPTIMIZATION_LEVEL3
-            };
-
-            let mut compile_blob = None;
-            let mut error_blob = None;
-            let ret = D3DCompile(
+        let mut code = None;
+        let mut errors = None;
+        // SAFETY: the source pointer and length describe one static string, the names are
+        // NUL-terminated and outlive the call, and both outputs are valid for writes.
+        let result = unsafe {
+            D3DCompile(
                 SOURCE.as_ptr().cast(),
                 SOURCE.len(),
                 PCSTR::from_raw(c"shaders.hlsl".as_ptr().cast()),
                 None,
                 None,
-                PCSTR::from_raw(entry.as_ptr()),
-                PCSTR::from_raw(target.as_ptr()),
+                PCSTR::from_raw(entry.as_ptr().cast()),
+                PCSTR::from_raw(profile.as_ptr().cast()),
                 flags,
                 0,
-                &mut compile_blob,
-                Some(&mut error_blob),
+                &mut code,
+                Some(&mut errors),
+            )
+        };
+        if let Err(error) = result {
+            let details = errors.map(|blob| {
+                String::from_utf8_lossy(&blob_bytes(&blob))
+                    .trim_end_matches('\0')
+                    .to_owned()
+            });
+            anyhow::bail!(
+                "Failed to compile shader {entry:?}: {}",
+                details.unwrap_or_else(|| error.to_string())
             );
-            if ret.is_err() {
-                let Some(error_blob) = error_blob else {
-                    return Err(anyhow::anyhow!("{ret:?}"));
-                };
+        }
+        let code = code.context("D3DCompile returned no shader")?;
+        Ok(blob_bytes(&code))
+    }
 
-                let error_string =
-                    std::ffi::CStr::from_ptr(error_blob.GetBufferPointer() as *const i8)
-                        .to_string_lossy();
-                log::error!("Shader compile error: {}", error_string);
-                return Err(anyhow::anyhow!("Compile error: {}", error_string));
-            }
-            Ok(compile_blob.unwrap())
+    fn blob_bytes(blob: &ID3DBlob) -> Vec<u8> {
+        // SAFETY: a blob's pointer is valid for its size for as long as the blob lives.
+        unsafe {
+            std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
+                .to_vec()
         }
     }
 
     impl ShaderModule {
-        pub fn as_str(self) -> &'static str {
+        fn as_str(self) -> &'static str {
             match self {
                 ShaderModule::Quad => "quad",
                 ShaderModule::OpaqueQuad => "opaque_quad",
